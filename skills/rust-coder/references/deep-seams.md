@@ -11,7 +11,7 @@ Use this reference before designing a non-trivial mechanism, public module seam,
 - **Leverage & Locality:** depth gives callers maximum capability per unit of interface complexity (`leverage`), and concentrates edits, bugs, and proofs under one owner (`locality`).
 - **Deletion Test:** imagine deleting a module, trait, config key, wrapper, or stored token. If complexity disappears, it is a pass-through wrapper — delete it. If complexity scatters across callers or breaks a dependency wall, the boundary is justified.
 - **Native-First & Design It Twice:** check `std`, existing crate dependencies, and mature production designs before authoring custom plumbing; on irreversible seams (schemas, public wire contracts, recovery protocols), contrast meaningfully different designs on **depth**, **locality**, and failure/cancellation semantics before committing.
-- **Neither code-golf nor ceremony:** conciseness comes from fewer entities, branches, and duplicated rules — never from cryptic single-letter identifiers or side effects tucked inside boolean guards. Production quality comes from proven failure/cancellation invariants — never from pass-through wrappers or dead plumbing.
+- **Neither code-golf nor ceremony:** make modes, ownership, and side effects immediately visible at the call site. Conciseness comes from fewer entities, branches, and duplicated rules — never from single-letter domain locals, positional tuples, or mutations hidden inside boolean guards or combinator chains. Production quality comes from proven failure/cancellation invariants — never from pass-through DTO/wrapper boilerplate over the existing stack.
 
 ## Push `if`s up and `for`s down
 
@@ -65,6 +65,55 @@ impl RetryBudget {
 }
 ```
 
-**When to stay plain:** keep I/O and control flow together in one direct handler whenever there is no branching state machine earning independent unit tests; never add a trait, wrapper, or Sans-I/O ceremony layer when nothing varies.
+## Flat `let ... else` and visible effects (`Correct-but-Flat` → `Tasteful`)
+
+Both versions pass `clippy::pedantic`, but chaining multiple rejection steps or mutating state inside `.and_then()` forces readers to trace closures backwards to learn when a guard fails or a side effect commits.
+
+Correct-but-Flat — collapses distinct header checks into a combinator chain and tucks `used.push(span)` inside `.and_then()`:
+
+```rust
+fn parse_bearer_token(header: Option<&str>) -> Option<&str> {
+    header
+        .and_then(|value| value.split_once(' '))
+        .filter(|(scheme, _)| scheme.eq_ignore_ascii_case("Bearer"))
+        .map(|(_, token)| token.trim())
+        .filter(|token| !token.is_empty())
+}
+
+fn consume_term(candidate: Option<(usize, &str)>, used: &mut Vec<usize>) -> Option<u32> {
+    candidate.and_then(|(span, text)| {
+        let term = text.parse::<u32>().ok()?;
+        used.push(span);
+        Some(term)
+    })
+}
+```
+
+Tasteful — reads top-to-bottom with calm early exits and puts the mutation directly beside the condition that commits it:
+
+```rust
+fn parse_bearer_token(header: Option<&str>) -> Option<&str> {
+    let (scheme, raw_token) = header?.split_once(' ')?;
+    if !scheme.eq_ignore_ascii_case("Bearer") {
+        return None;
+    }
+    let token = raw_token.trim();
+    if token.is_empty() {
+        return None;
+    }
+    Some(token)
+}
+
+fn consume_term(candidate: Option<(usize, &str)>, used: &mut Vec<usize>) -> Option<u32> {
+    let (span, text) = candidate?;
+    let Ok(term) = text.parse::<u32>() else {
+        return None;
+    };
+    used.push(span);
+    Some(term)
+}
+```
+
+**When to stay plain:** keep I/O and control flow together in one direct handler whenever there is no branching state machine earning independent unit tests; keep short 1–2 step pure transforms (`opt.map(f)`) plain instead of expanding them into boilerplate `match` blocks; never add a trait, wrapper, or Sans-I/O ceremony layer when nothing varies.
 
 Sources: [John Ousterhout, *A Philosophy of Software Design*](https://web.stanford.edu/~ouster/cgi-bin/book.php), [matklad, *Push Ifs Up and Fors Down*](https://matklad.github.io/2023/11/15/push-ifs-up-and-fors-down.html), and [Thomas Eizinger, *sans-IO in Rust*](https://www.firezone.dev/blog/sans-io).
