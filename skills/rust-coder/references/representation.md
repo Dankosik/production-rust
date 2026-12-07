@@ -83,8 +83,76 @@ impl TryFrom<RawWireDecimal> for WireDecimal {
 }
 ```
 
-Wrap distinct primitives in single-field newtypes whenever swapping arguments would compile silently. Keep domain arithmetic explicitly `checked_*` or `saturating_*` (prefer `Option` via `checked_add` for deadlines when saturation at `MAX` makes valid writes dead-on-arrival; keep money in `i64` minor units with `i128` intermediates). Keep internal maintenance (sweeps, cache eviction, compaction) observationally invisible so callers see identical results and error variants before and after cleanup.
+Wrap distinct primitives in single-field newtypes whenever swapping arguments would compile silently. Keep domain arithmetic explicitly `checked_*` (never `saturating_*` on ledgers, quotas, or refundable counters where clamping corrupts later refunds; reserve `saturating_*` for bounded backoff/metrics; prefer `Option` via `checked_add` for deadlines when saturation at `MAX` makes valid writes dead-on-arrival; keep money in `i64` minor units with `i128` intermediates). Keep internal maintenance (sweeps, cache eviction, compaction) observationally invisible so callers see identical results and error variants before and after cleanup.
 
-**When to stay plain:** skip newtypes for local indices or single-helper values, and omit `Default` when no neutral value exists.
+## Positional tuples and mode flags (`Correct-but-Flat` → `Tasteful`)
 
-Sources: [Alexis King, *Parse, Don't Validate*](https://lexi-lambda.github.io/blog/2019/11/05/parse-don-t-validate/), [Effective Rust, Item 1](https://www.lurklurk.org/effective-rust/use-types.html), and [Serde `#[serde(try_from)]`](https://serde.rs/container-attrs.html#serdetry_from--fromtype).
+Both versions pass `clippy::pedantic`, but positional tuples and magic `bool` flags force callers to remember slot order and admit impossible combinations (such as `(None, true)` for a cache hit with no value, or silently swapped `canonical`/`authority` strings).
+
+Correct-but-Flat — exposes an impossible `(None, true)` hit, two swappable `String`s, and a magic `bool`:
+
+```rust
+struct Snapshot(u64);
+
+fn lookup_cached(cached: Option<Snapshot>) -> (Option<Snapshot>, bool) {
+    match cached {
+        Some(snapshot) => (Some(snapshot), true),
+        None => (None, false),
+    }
+}
+
+fn resolve_authority(host: &str, is_ipv6: bool) -> (String, String) {
+    let canonical = host.to_ascii_lowercase();
+    let authority = if is_ipv6 {
+        format!("[{canonical}]")
+    } else {
+        canonical.clone()
+    };
+    (canonical, authority)
+}
+```
+
+Tasteful — makes hit-without-value unrepresentable, names swappable positions, and makes the call site self-documenting:
+
+```rust
+struct Snapshot(u64);
+
+enum CacheLookup {
+    Hit(Snapshot),
+    Miss(Option<Snapshot>),
+}
+
+struct AdmittedHost {
+    canonical: String,
+    authority: String,
+}
+
+#[derive(Clone, Copy)]
+enum HostKind {
+    DomainOrIpv4,
+    Ipv6,
+}
+
+fn lookup_cached(cached: Option<Snapshot>) -> CacheLookup {
+    match cached {
+        Some(snapshot) => CacheLookup::Hit(snapshot),
+        None => CacheLookup::Miss(None),
+    }
+}
+
+fn resolve_authority(host: &str, kind: HostKind) -> AdmittedHost {
+    let canonical = host.to_ascii_lowercase();
+    let authority = match kind {
+        HostKind::DomainOrIpv4 => canonical.clone(),
+        HostKind::Ipv6 => format!("[{canonical}]"),
+    };
+    AdmittedHost {
+        canonical,
+        authority,
+    }
+}
+```
+
+**When to stay plain:** keep ordinary absence (`Option<T>`), single-field transparent newtypes with private `.0`, and immediately destructured pairs (such as `split_once`) plain; skip newtypes for local indices or single-helper values, and omit `Default` when no neutral value exists.
+
+Sources: [Alexis King, *Parse, Don't Validate*](https://lexi-lambda.github.io/blog/2019/11/05/parse-don-t-validate/), [Effective Rust, Item 1](https://www.lurklurk.org/effective-rust/use-types.html), [Rust API Guidelines (`C-CUSTOM-TYPE`)](https://rust-lang.github.io/api-guidelines/type-safety.html#arguments-convey-meaning-through-types-not-bool-or-option-c-custom-type), and [Serde `#[serde(try_from)]`](https://serde.rs/container-attrs.html#serdetry_from--fromtype).
