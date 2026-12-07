@@ -1,0 +1,55 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "production-rust",
+  "version": "1.0.0",
+  "description": "Production Rust systems & backend engineering skills (Edition 2024): deep modules, honest types, cancel-safe Tokio, safe HTTP/PostgreSQL/security boundaries, falsifiable testing & review, plus drop-in async-safe clippy/rustfmt configs.",
+  "author": {
+    "name": "Dankosik",
+    "url": "https://github.com/Dankosik"
+  },
+  "homepage": "https://github.com/Dankosik/production-rust",
+  "repository": "https://github.com/Dankosik/production-rust",
+  "license": "MIT OR Apache-2.0",
+  "keywords": [
+    "rust",
+    "edition-2024",
+    "tokio",
+    "axum",
+    "postgresql",
+    "backend",
+    "systems",
+    "clippy",
+    "code-review",
+    "skill"
+  ],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Production Rust",
+        "shortDescription": "Production Rust engineering",
+        "longDescription": "Nine modular Agent Skills for production Rust Edition 2024 systems and backend engineering, paired with verified drop-in clippy, lints, and rustfmt configs.\n\n- rust-coder: deep modules, Deletion Test, Design It Twice, honest types, ownership, Edition 2024 APIs/traits, and non-duplicating Error::source() chains.\n- rust-tokio: cancel-safe select! loops, pinned timers, mpsc::reserve(), pre-commit fencing, DropGuard leases, and OwnedSemaphorePermit custody.\n- rust-http-api: auth-before-decode precedence (401 before 400/422), SSE permit custody, Idempotency-Key semantics, and RFC 9457 errors.\n- rust-postgres: zero I/O inside transactions, Type-State RLS scopes, CommitUnknown recovery, and two-step NOT VALID migrations.\n- rust-security: fail-closed auth, JWT profile separation, SSRF-safe outbound HTTP, bounded decompression, and secret redaction across Error::source().\n- rust-performance: comparable measurement, outlining generic entry points, layout/boxing trade-offs, and explicit BufWriter flushing.\n- rust-testing: minimal proving layers, Mutation Mental Test, paused Tokio time, and deterministic synchronization.\n- rust-debugging: causal diagnosis, smallest reproducers, async stall hypotheses, and borrow/lifetime tracing.\n- rust-review: independent two-axis falsification review (spec/test falsifiability and deep-seam human readability).",
+        "developerName": "Dankosik",
+        "category": "Developer Tools",
+        "capabilities": [
+          "Write production Rust Edition 2024 with deep modules and honest types",
+          "Build cancel-safe Tokio tasks, select! loops, and bounded spawn_blocking",
+          "Harden HTTP API, PostgreSQL transaction, and security boundaries",
+          "Profile hot paths and diagnose flaky async tests or deadlocks",
+          "Run independent two-axis falsification reviews on Rust diffs and crates"
+        ],
+        "websiteURL": "https://github.com/Dankosik/production-rust",
+        "supportURL": "https://github.com/Dankosik/production-rust/issues",
+        "privacyPolicyURL": "https://github.com/Dankosik/production-rust/blob/main/PRIVACY.md",
+        "termsOfServiceURL": "https://github.com/Dankosik/production-rust/blob/main/LICENSE-MIT",
+        "defaultPrompt": [
+          "Implement a cancel-safe Tokio worker with idle timeout and bounded fan-out",
+          "Audit this Rust PR for cancellation bugs, error-chain leaks, and weak tests",
+          "Refactor this Rust module for honest types, clean ownership, and deep seams"
+        ],
+        "brandColor": "#EA580C",
+        "composerIcon": "./assets/icon.svg",
+        "logo": "./assets/icon.svg"
+      }
+    }
+  }
+}

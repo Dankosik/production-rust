@@ -1,0 +1,15 @@
+{
+  "name": "production-rust",
+  "owner": {
+    "name": "Dankosik",
+    "url": "https://github.com/Dankosik"
+  },
+  "description": "Production Rust systems and backend engineering skills (Edition 2024) plus drop-in async-safe clippy and rustfmt configs.",
+  "plugins": [
+    {
+      "name": "production-rust",
+      "source": "./",
+      "description": "Nine modular Rust Edition 2024 skills for deep modules, honest types, cancel-safe Tokio, HTTP/PostgreSQL/security boundaries, performance, debugging, testing, and falsification review, plus verified drop-in lint configs."
+    }
+  ]
+}

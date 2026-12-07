@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="Production Rust">
+  <rect width="128" height="128" rx="24" fill="#18181B"/>
+  <circle cx="64" cy="64" r="40" fill="none" stroke="#EA580C" stroke-width="10" stroke-dasharray="14 7"/>
+  <circle cx="64" cy="64" r="24" fill="#27272A" stroke="#F97316" stroke-width="4"/>
+  <path d="M52 50h16c7 0 12 4 12 10 0 4.5-2.8 8-7.2 9.4L81 82h-9.5l-7.2-11.5H60V82h-8V50zm8 14h7.5c2.8 0 4.5-1.5 4.5-4s-1.7-4-4.5-4H60v8z" fill="#FAFAFA"/>
+</svg>

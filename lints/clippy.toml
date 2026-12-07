@@ -1,0 +1,188 @@
+# Production Rust clippy configuration (Edition 2024, async-runtime & security floor).
+# Copy next to your workspace or crate Cargo.toml alongside the [lints] block from lints.toml.
+#
+# For synchronous CLIs or build tools, remove the `std::fs` / `std::io` / `std::process`
+# entries under `disallowed-methods` and `disallowed-types`.
+
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+
+# Flag any function taking a bool parameter (use a two-variant enum or two methods).
+max-fn-params-bools = 0
+
+# Proper nouns `doc_markdown` would otherwise ask to backtick; `..` keeps the defaults.
+doc-valid-idents = ["OpenAPI", "PgBouncer", ".."]
+
+# Guards held across `.await` corrupt cross-task tracing spans or pin epoch memory.
+await-holding-invalid-types = [
+    { path = "tracing::span::Entered", reason = "attach the span with tracing::Instrument or Span::in_scope" },
+    { path = "tracing::span::EnteredSpan", reason = "attach the span with tracing::Instrument or Span::in_scope" },
+    { path = "arc_swap::Guard", reason = "do not hold arc_swap::Guard across .await; clone or extract data before awaiting" },
+]
+
+# Async runtime progress & security floor.
+# Entries with `allow-invalid = true` activate automatically when the crate is in your
+# dependency graph and stay silent otherwise.
+disallowed-methods = [
+    # Blocking threads and sleeps on async workers
+    { path = "std::thread::sleep", reason = "use tokio::time::sleep; only an owned synchronous fixture may block here" },
+    { path = "std::thread::sleep_ms", reason = "use tokio::time::sleep; only an owned synchronous fixture may block here" },
+    { path = "std::thread::spawn", reason = "use bounded runtime/executor pools (tokio::task::spawn_blocking with admission permit)" },
+    { path = "std::thread::scope", reason = "use bounded runtime/executor pools (tokio::task::spawn_blocking with admission permit)" },
+    { path = "std::thread::Builder::spawn", reason = "use bounded runtime/executor pools (tokio::task::spawn_blocking with admission permit)" },
+    { path = "std::thread::Builder::spawn_scoped", reason = "use bounded runtime/executor pools (tokio::task::spawn_blocking with admission permit)" },
+
+    # Blocking filesystem operations
+    { path = "std::fs::read", reason = "use tokio::fs or bounded spawn_blocking work; finite startup IO needs a narrow #[expect]" },
+    { path = "std::fs::read_to_string", reason = "use tokio::fs or bounded spawn_blocking work; finite startup IO needs a narrow #[expect]" },
+    { path = "std::fs::write", reason = "use tokio::fs or bounded spawn_blocking work; finite startup IO needs a narrow #[expect]" },
+    { path = "std::fs::copy", reason = "use tokio::fs or bounded spawn_blocking work" },
+    { path = "std::fs::rename", reason = "use tokio::fs or bounded spawn_blocking work" },
+    { path = "std::fs::remove_file", reason = "use tokio::fs or bounded spawn_blocking work" },
+    { path = "std::fs::hard_link", reason = "use tokio::fs or bounded spawn_blocking work" },
+    { path = "std::fs::soft_link", reason = "use tokio::fs or bounded spawn_blocking work" },
+    { path = "std::fs::read_link", reason = "use tokio::fs or bounded spawn_blocking work" },
+    { path = "std::fs::canonicalize", reason = "use tokio::fs or bounded spawn_blocking work" },
+    { path = "std::fs::create_dir", reason = "use tokio::fs or bounded spawn_blocking work" },
+    { path = "std::fs::create_dir_all", reason = "use tokio::fs or bounded spawn_blocking work" },
+    { path = "std::fs::remove_dir", reason = "use tokio::fs or bounded spawn_blocking work" },
+    { path = "std::fs::remove_dir_all", reason = "use tokio::fs or bounded spawn_blocking work" },
+    { path = "std::fs::read_dir", reason = "use tokio::fs or bounded spawn_blocking work" },
+    { path = "std::fs::metadata", reason = "use tokio::fs or bounded spawn_blocking work" },
+    { path = "std::fs::symlink_metadata", reason = "use tokio::fs or bounded spawn_blocking work" },
+    { path = "std::fs::set_permissions", reason = "use tokio::fs or bounded spawn_blocking work" },
+    { path = "std::fs::exists", reason = "use tokio::fs or bounded spawn_blocking work" },
+    { path = "std::fs::File::open", reason = "use tokio::fs or bounded spawn_blocking work" },
+    { path = "std::fs::File::create", reason = "use tokio::fs or bounded spawn_blocking work" },
+    { path = "std::fs::File::create_new", reason = "use tokio::fs or bounded spawn_blocking work" },
+    { path = "std::fs::File::sync_all", reason = "use tokio::fs or bounded spawn_blocking work" },
+    { path = "std::fs::File::sync_data", reason = "use tokio::fs or bounded spawn_blocking work" },
+    { path = "std::fs::File::set_len", reason = "use tokio::fs or bounded spawn_blocking work" },
+    { path = "std::fs::File::metadata", reason = "use tokio::fs or bounded spawn_blocking work" },
+    { path = "std::fs::File::set_permissions", reason = "use tokio::fs or bounded spawn_blocking work" },
+    { path = "std::fs::File::set_times", reason = "use tokio::fs or bounded spawn_blocking work" },
+    { path = "std::fs::File::set_modified", reason = "use tokio::fs or bounded spawn_blocking work" },
+    { path = "std::fs::File::lock", reason = "use tokio::fs or bounded spawn_blocking work" },
+    { path = "std::fs::File::lock_shared", reason = "use tokio::fs or bounded spawn_blocking work" },
+    { path = "std::fs::File::try_lock", reason = "use tokio::fs or bounded spawn_blocking work" },
+    { path = "std::fs::File::try_lock_shared", reason = "use tokio::fs or bounded spawn_blocking work" },
+    { path = "std::fs::File::unlock", reason = "use tokio::fs or bounded spawn_blocking work" },
+    { path = "std::fs::File::try_clone", reason = "use tokio::fs or bounded spawn_blocking work" },
+    { path = "std::fs::OpenOptions::open", reason = "use tokio::fs::OpenOptions or bounded spawn_blocking work" },
+    { path = "std::fs::DirBuilder::create", reason = "use tokio::fs::create_dir or bounded spawn_blocking work" },
+    { path = "std::fs::DirEntry::metadata", reason = "use tokio::fs directory entries or bounded spawn_blocking work" },
+    { path = "std::fs::DirEntry::file_type", reason = "use tokio::fs directory entries or bounded spawn_blocking work" },
+    { path = "std::path::Path::exists", reason = "use tokio::fs::try_exists or bounded spawn_blocking work" },
+    { path = "std::path::Path::try_exists", reason = "use tokio::fs::try_exists or bounded spawn_blocking work" },
+    { path = "std::path::Path::is_file", reason = "use tokio::fs::metadata or bounded spawn_blocking work" },
+    { path = "std::path::Path::is_dir", reason = "use tokio::fs::metadata or bounded spawn_blocking work" },
+    { path = "std::path::Path::is_symlink", reason = "use tokio::fs::symlink_metadata or bounded spawn_blocking work" },
+    { path = "std::path::Path::metadata", reason = "use tokio::fs::metadata or bounded spawn_blocking work" },
+    { path = "std::path::Path::symlink_metadata", reason = "use tokio::fs::symlink_metadata or bounded spawn_blocking work" },
+    { path = "std::path::Path::canonicalize", reason = "use tokio::fs::canonicalize or bounded spawn_blocking work" },
+    { path = "std::path::Path::read_link", reason = "use tokio::fs::read_link or bounded spawn_blocking work" },
+    { path = "std::path::Path::read_dir", reason = "use tokio::fs::read_dir or bounded spawn_blocking work" },
+
+    # Blocking stdio & subprocesses
+    { path = "std::io::stdin", reason = "use async IO or structured tracing; CLI boundaries need a narrow #[expect]" },
+    { path = "std::io::stdout", reason = "use structured tracing; CLI boundaries need a narrow #[expect]" },
+    { path = "std::io::stderr", reason = "use structured tracing; CLI boundaries need a narrow #[expect]" },
+    { path = "std::io::Stdin::lock", reason = "use async IO or an owned blocking reader" },
+    { path = "std::io::Stdin::read_line", reason = "use async IO or an owned blocking reader" },
+    { path = "std::io::Stdin::lines", reason = "use async IO or an owned blocking reader" },
+    { path = "std::io::Stdout::lock", reason = "only an owned output thread or finite CLI output may lock stdout" },
+    { path = "std::io::Stderr::lock", reason = "only an owned output thread or finite CLI output may lock stderr" },
+    { path = "std::process::Command::new", reason = "use tokio::process::Command; build scripts need a narrow #[expect]" },
+    { path = "std::process::Command::spawn", reason = "use tokio::process::Command; build scripts need a narrow #[expect]" },
+    { path = "std::process::Command::output", reason = "use tokio::process::Command; build scripts need a narrow #[expect]" },
+    { path = "std::process::Command::status", reason = "use tokio::process::Command; build scripts need a narrow #[expect]" },
+    { path = "std::process::Child::wait", reason = "use tokio::process::Command; build scripts need a narrow #[expect]" },
+    { path = "std::process::Child::wait_with_output", reason = "use tokio::process::Command; build scripts need a narrow #[expect]" },
+
+    # Blocking network & DNS
+    { path = "std::net::TcpStream::connect", reason = "use tokio::net::TcpStream" },
+    { path = "std::net::TcpStream::connect_timeout", reason = "use tokio::net::TcpStream" },
+    { path = "std::net::TcpStream::peek", reason = "use tokio::net::TcpStream" },
+    { path = "std::net::TcpListener::bind", reason = "use tokio::net::TcpListener" },
+    { path = "std::net::TcpListener::accept", reason = "use tokio::net::TcpListener" },
+    { path = "std::net::TcpListener::incoming", reason = "use tokio::net::TcpListener" },
+    { path = "std::net::UdpSocket::bind", reason = "use tokio::net::UdpSocket" },
+    { path = "std::net::UdpSocket::connect", reason = "use tokio::net::UdpSocket" },
+    { path = "std::net::UdpSocket::send", reason = "use tokio::net::UdpSocket" },
+    { path = "std::net::UdpSocket::send_to", reason = "use tokio::net::UdpSocket" },
+    { path = "std::net::UdpSocket::recv", reason = "use tokio::net::UdpSocket" },
+    { path = "std::net::UdpSocket::recv_from", reason = "use tokio::net::UdpSocket" },
+    { path = "std::net::UdpSocket::peek", reason = "use tokio::net::UdpSocket" },
+    { path = "std::net::UdpSocket::peek_from", reason = "use tokio::net::UdpSocket" },
+    { path = "std::net::ToSocketAddrs::to_socket_addrs", reason = "use tokio::net::lookup_host with an operation timeout" },
+    { path = "std::os::unix::net::UnixStream::connect", reason = "use tokio::net::UnixStream", allow-invalid = true },
+    { path = "std::os::unix::net::UnixStream::connect_addr", reason = "use tokio::net::UnixStream", allow-invalid = true },
+    { path = "std::os::unix::net::UnixStream::pair", reason = "use tokio::net::UnixStream", allow-invalid = true },
+    { path = "std::os::unix::net::UnixListener::bind", reason = "use tokio::net::UnixListener", allow-invalid = true },
+    { path = "std::os::unix::net::UnixListener::bind_addr", reason = "use tokio::net::UnixListener", allow-invalid = true },
+    { path = "std::os::unix::net::UnixListener::accept", reason = "use tokio::net::UnixListener", allow-invalid = true },
+    { path = "std::os::unix::net::UnixListener::incoming", reason = "use tokio::net::UnixListener", allow-invalid = true },
+    { path = "std::os::unix::net::UnixDatagram::bind", reason = "use tokio::net::UnixDatagram", allow-invalid = true },
+    { path = "std::os::unix::net::UnixDatagram::connect", reason = "use tokio::net::UnixDatagram", allow-invalid = true },
+    { path = "std::os::unix::net::UnixDatagram::send", reason = "use tokio::net::UnixDatagram", allow-invalid = true },
+    { path = "std::os::unix::net::UnixDatagram::recv", reason = "use tokio::net::UnixDatagram", allow-invalid = true },
+
+    # Blocking HTTP clients (activated when reqwest/ureq are in dependencies)
+    { path = "reqwest::blocking::get", reason = "use an async HTTP client", allow-invalid = true },
+    { path = "reqwest::blocking::Client::new", reason = "use an async HTTP client", allow-invalid = true },
+    { path = "reqwest::blocking::Client::builder", reason = "use an async HTTP client", allow-invalid = true },
+    { path = "reqwest::blocking::Client::execute", reason = "use an async HTTP client", allow-invalid = true },
+    { path = "reqwest::blocking::RequestBuilder::send", reason = "use an async HTTP client", allow-invalid = true },
+    { path = "ureq::get", reason = "use an async HTTP client", allow-invalid = true },
+    { path = "ureq::post", reason = "use an async HTTP client", allow-invalid = true },
+    { path = "ureq::put", reason = "use an async HTTP client", allow-invalid = true },
+    { path = "ureq::delete", reason = "use an async HTTP client", allow-invalid = true },
+    { path = "ureq::agent", reason = "use an async HTTP client", allow-invalid = true },
+
+    # Security & decompression footguns (activated when the respective crate is present)
+    { path = "rustls::ConfigBuilder::dangerous", reason = "do not bypass rustls certificate verification", allow-invalid = true },
+    { path = "rustls::ClientConfig::dangerous", reason = "do not bypass rustls certificate verification", allow-invalid = true },
+    { path = "jsonwebtoken::dangerous::insecure_decode", reason = "verify JWT signatures with pinned algorithm, typ, iss, and aud", allow-invalid = true },
+    { path = "jsonwebtoken::dangerous::insecure_decode_with_validation", reason = "verify JWT signatures with pinned algorithm, typ, iss, and aud", allow-invalid = true },
+    { path = "flate2::read::GzDecoder::new", reason = "use flate2::read::MultiGzDecoder so multi-member gzip streams are not silently truncated", allow-invalid = true },
+    { path = "zstd::decode_all", reason = "unbounded zstd decode risks decompression bombs; stream with an explicit byte cap and window log limit", allow-invalid = true },
+    { path = "zstd::stream::decode_all", reason = "unbounded zstd decode risks decompression bombs; stream with an explicit byte cap and window log limit", allow-invalid = true },
+    { path = "zstd::bulk::decompress", reason = "zstd::bulk::decompress lacks window-log bounds; stream with an explicit byte cap", allow-invalid = true },
+    { path = "tar::Archive::unpack", reason = "extract tar entries manually with path-traversal, entry-type, and byte-limit checks", allow-invalid = true },
+    { path = "tar::Entry::unpack", reason = "extract tar entries manually with path-traversal, entry-type, and byte-limit checks", allow-invalid = true },
+    { path = "tar::Entry::unpack_in", reason = "extract tar entries manually with path-traversal, entry-type, and byte-limit checks", allow-invalid = true },
+    { path = "lz4_flex::block::decompress_size_prepended", reason = "use decompress() with an explicit validated max_uncompressed_size cap instead of trusting wire length", allow-invalid = true },
+    { path = "lz4_flex::block::decompress_size_prepended_with_dict", reason = "use decompress_with_dict() with an explicit validated max_uncompressed_size cap", allow-invalid = true },
+    { path = "time::OffsetDateTime::to_utc", reason = "panics near Date::MIN/MAX; use OffsetDateTime::checked_to_utc", allow-invalid = true },
+]
+
+# Handle types behind the blocking and security calls above.
+disallowed-types = [
+    { path = "std::io::Stdin", reason = "use async IO or a narrow #[expect] at a CLI boundary" },
+    { path = "std::io::StdinLock", reason = "use async IO or a narrow #[expect] at a CLI boundary" },
+    { path = "std::io::Stdout", reason = "use structured tracing or a narrow #[expect] at a CLI boundary" },
+    { path = "std::io::StdoutLock", reason = "use structured tracing or a narrow #[expect] at a CLI boundary" },
+    { path = "std::io::Stderr", reason = "use structured tracing or a narrow #[expect] at a CLI boundary" },
+    { path = "std::io::StderrLock", reason = "use structured tracing or a narrow #[expect] at a CLI boundary" },
+    { path = "std::net::TcpStream", reason = "use tokio::net::TcpStream" },
+    { path = "std::net::TcpListener", reason = "use tokio::net::TcpListener" },
+    { path = "std::net::UdpSocket", reason = "use tokio::net::UdpSocket" },
+    { path = "std::os::unix::net::UnixStream", reason = "use tokio::net::UnixStream", allow-invalid = true },
+    { path = "std::os::unix::net::UnixListener", reason = "use tokio::net::UnixListener", allow-invalid = true },
+    { path = "std::os::unix::net::UnixDatagram", reason = "use tokio::net::UnixDatagram", allow-invalid = true },
+    { path = "std::fs::File", reason = "use tokio::fs::File or bounded spawn_blocking work" },
+    { path = "std::fs::OpenOptions", reason = "use tokio::fs::OpenOptions or bounded spawn_blocking work" },
+    { path = "std::fs::ReadDir", reason = "use tokio::fs::ReadDir or bounded spawn_blocking work" },
+    { path = "std::process::Command", reason = "use tokio::process::Command" },
+    { path = "std::process::Child", reason = "use tokio::process::Child" },
+    { path = "reqwest::blocking::Client", reason = "use an async HTTP client", allow-invalid = true },
+    { path = "reqwest::blocking::ClientBuilder", reason = "use an async HTTP client", allow-invalid = true },
+    { path = "reqwest::blocking::RequestBuilder", reason = "use an async HTTP client", allow-invalid = true },
+    { path = "reqwest::blocking::Response", reason = "use an async HTTP client", allow-invalid = true },
+    { path = "ureq::Agent", reason = "use an async HTTP client", allow-invalid = true },
+    { path = "rustls::client::danger::DangerousClientConfigBuilder", reason = "do not bypass rustls certificate verification", allow-invalid = true },
+    { path = "rustls::client::danger::DangerousClientConfig", reason = "do not bypass rustls certificate verification", allow-invalid = true },
+    { path = "serde_with::PickFirst", reason = "parse explicit typed config shapes instead of ambiguous PickFirst", allow-invalid = true },
+    { path = "serde_with::OneOrMany", reason = "parse explicit typed config shapes instead of ambiguous OneOrMany", allow-invalid = true },
+]

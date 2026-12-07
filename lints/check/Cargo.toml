@@ -1,0 +1,145 @@
+[package]
+name = "lints-check"
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Deliberate lint violations that prove lints/lints.toml and lints/clippy.toml fire."
+
+# Everything below this line must stay byte-identical to lints/lints.toml;
+# scripts/check-lints.sh fails if it drifts.
+
+# Production Rust drop-in lints (Edition 2024)
+#
+# Paste into your crate Cargo.toml (or change `[lints.*]` to `[workspace.lints.*]`
+# at the workspace root and add `[lints] workspace = true` to each member).
+# Pair with `lints/clippy.toml` and `lints/rustfmt.toml`.
+#
+# Keep defaults at `warn` for local ergonomics and promote in CI:
+#
+#     cargo clippy --all-targets --all-features -- -D warnings
+#
+# Silence a justified exception locally with `#[expect(..., reason = "...")]`.
+# For safe-only workspaces with zero FFI, add `unsafe_code = "forbid"` under [lints.rust].
+
+[lints.rust]
+ambiguous_negative_literals = "warn"
+impl_trait_redundant_captures = "warn"
+macro_use_extern_crate = "warn"
+meta_variable_misuse = "warn"
+missing_debug_implementations = "warn"
+non_ascii_idents = "forbid"
+raw_borrows_via_references = "warn"
+redundant_imports = "warn"
+redundant_lifetimes = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+single_use_lifetimes = "warn"
+trivial_numeric_casts = "warn"
+unit_bindings = "warn"
+unreachable_pub = "warn"
+unsafe_op_in_unsafe_fn = "warn"
+unused_import_braces = "warn"
+unused_lifetimes = "warn"
+unused_macro_rules = "warn"
+
+[lints.rustdoc]
+bare_urls = "warn"
+broken_intra_doc_links = "deny"
+private_intra_doc_links = "deny"
+unescaped_backticks = "warn"
+
+[lints.clippy]
+# Groups first at lower priority so individual settings below override them.
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+
+# Zero-panic production paths (relaxed in #[cfg(test)] via clippy.toml).
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+todo = "warn"
+unimplemented = "warn"
+dbg_macro = "warn"
+exit = "warn"
+
+# Suppressions must expire automatically and state a reason.
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
+
+# Async, concurrency, and unsafe hygiene.
+await_holding_invalid_type = "warn"
+await_holding_lock = "warn"
+await_holding_refcell_ref = "warn"
+disallowed_methods = "warn"
+disallowed_types = "warn"
+non_send_fields_in_send_ty = "warn"
+significant_drop_in_scrutinee = "warn"
+undocumented_unsafe_blocks = "warn"
+multiple_unsafe_ops_per_block = "warn"
+
+# Honest types, ownership, and allocation discipline.
+branches_sharing_code = "warn"
+cfg_not_test = "warn"
+collection_is_never_read = "warn"
+debug_assert_with_mut_call = "warn"
+derive_partial_eq_without_eq = "warn"
+empty_drop = "warn"
+empty_enum_variants_with_brackets = "warn"
+equatable_if_let = "warn"
+fallible_impl_from = "warn"
+filetype_is_file = "warn"
+float_cmp_const = "warn"
+fn_params_excessive_bools = "warn"
+fn_to_numeric_cast_any = "warn"
+host_endian_bytes = "warn"
+imprecise_flops = "warn"
+iter_on_empty_collections = "warn"
+iter_on_single_items = "warn"
+large_include_file = "warn"
+large_stack_frames = "warn"
+mem_forget = "warn"
+mixed_read_write_in_expression = "warn"
+mutex_atomic = "warn"
+mutex_integer = "warn"
+needless_collect = "warn"
+needless_raw_strings = "warn"
+or_fun_call = "warn"
+path_buf_push_overwrite = "warn"
+pathbuf_init_then_push = "warn"
+pointer_format = "warn"
+precedence_bits = "warn"
+print_stderr = "warn"                    # [lib/service] use structured tracing instead
+print_stdout = "warn"                    # [lib/service] use structured tracing instead
+pub_without_shorthand = "warn"
+rc_buffer = "warn"
+rc_mutex = "warn"
+read_zero_byte_vec = "warn"
+redundant_clone = "warn"
+redundant_type_annotations = "warn"
+rest_pat_in_fully_bound_structs = "warn"
+set_contains_or_insert = "warn"
+str_to_string = "warn"
+string_add = "warn"
+string_lit_chars_any = "warn"
+string_slice = "warn"
+struct_excessive_bools = "warn"
+suboptimal_flops = "warn"
+suspicious_operation_groupings = "warn"
+suspicious_xor_used_as_pow = "warn"
+trait_duplication_in_bounds = "warn"
+try_err = "warn"
+type_repetition_in_bounds = "warn"
+uninhabited_references = "warn"
+unnecessary_safety_comment = "warn"
+unnecessary_safety_doc = "warn"
+unnecessary_self_imports = "warn"
+unused_peekable = "warn"
+unused_result_ok = "warn"
+unused_rounding = "warn"
+useless_let_if_seq = "warn"
+verbose_file_reads = "warn"
+while_float = "warn"
+
+# High-noise pedantic exceptions.
+module_name_repetitions = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
