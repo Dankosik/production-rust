@@ -20,7 +20,7 @@ from pathlib import Path
 FREEHAND_HOME = Path(os.environ.get("FREEHAND_HOME") or (Path.home() / ".freehand"))
 STATE_DIR = FREEHAND_HOME / "hook-state"
 STATE_TTL_SECS = 14 * 86400
-DEFERRED_REFS = frozenset({"post-green-audit.md", "revision-pass.md"})
+DEFERRED_REFS = frozenset({"api-architect.md", "post-green-audit.md", "revision-pass.md"})
 
 HEREDOC_START_RE = re.compile(r"<<-?\s*['\"]?([A-Za-z_][A-Za-z0-9_]*)['\"]?")
 READER_CMD_RE = re.compile(
