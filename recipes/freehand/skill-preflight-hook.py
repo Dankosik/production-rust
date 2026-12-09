@@ -20,6 +20,7 @@ from pathlib import Path
 FREEHAND_HOME = Path(os.environ.get("FREEHAND_HOME") or (Path.home() / ".freehand"))
 STATE_DIR = FREEHAND_HOME / "hook-state"
 STATE_TTL_SECS = 14 * 86400
+DEFERRED_REFS = frozenset({"post-green-audit.md"})
 
 HEREDOC_START_RE = re.compile(r"<<-?\s*['\"]?([A-Za-z_][A-Za-z0-9_]*)['\"]?")
 READER_CMD_RE = re.compile(
@@ -185,6 +186,8 @@ def required_files_for_edit(
             refs_dir = skill_dir / "references"
             if refs_dir.is_dir():
                 for ref in sorted(refs_dir.glob("*.md")):
+                    if ref.name in DEFERRED_REFS:
+                        continue
                     ref_key = f"{skill}/references/{ref.name}"
                     if ref_key not in seen_keys:
                         seen_keys.add(ref_key)

@@ -65,7 +65,7 @@ enum ClaimOutcome {
 
 struct ActiveClaim {
     token: Arc<()>,
-    followers: Vec<mpsc::Sender<ClaimOutcome>>,
+    followers: Vec<mpsc::SyncSender<ClaimOutcome>>,
 }
 
 struct ClaimSlot {
@@ -95,7 +95,7 @@ fn retire_owned_claim(slot: ClaimSlot, outcome: ClaimOutcome) {
     };
     if let Some(claim) = removed {
         for tx in claim.followers {
-            let _ = tx.send(outcome);
+            let _ = tx.try_send(outcome);
         }
     }
 }
@@ -110,7 +110,7 @@ fn claim_or_join(shared: &Arc<Mutex<HashMap<String, ActiveClaim>>>, key: String)
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     match map.entry(key.clone()) {
         Entry::Occupied(mut entry) => {
-            let (tx, rx) = mpsc::channel();
+            let (tx, rx) = mpsc::sync_channel(1);
             entry.get_mut().followers.push(tx);
             ClaimResult::Follower(rx)
         }

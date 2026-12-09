@@ -1,36 +1,12 @@
-# Trait Bounds, Sealing, and Static Assertions
+# Public API Naming, Trait Bounds, and Contracts
 
-Use this reference when generic type definitions over-constrain callers, when deciding which traits a public type actually needs, when sealing a trait, or when pinning `Send`/layout/lifetime contracts.
+Open when naming public methods or conversions, bounding generics, choosing standard trait impls, sealing traits, or documenting contracts.
 
-## Bounds on `impl`, not on `struct`
+## Naming, direction, and validate-before-allocate (`Correct-but-Flat` → `Tasteful`)
 
-Keep generic types unconstrained and place operation-only bounds on `impl` blocks (implement `Clone`/`Debug` manually or evaluate `educe` if `#[derive]` adds spurious bounds on `T`):
+Both versions pass `clippy::pedantic`, but allocating on invalid `&str` wastes work on rejection, `get_` adds noise to plain getters, passive names (`reached`, `subscribe`) hide state mutation, and directionless verbs (`serialize`/`deserialize` on a wire wrapper) force callers to inspect the signature.
 
-```rust
-struct BoundedCache<K, V> {
-    entries: Vec<(K, V)>,
-}
-
-impl<K, V> BoundedCache<K, V> {
-    const fn new() -> Self {
-        Self { entries: Vec::new() }
-    }
-}
-
-impl<K: Ord, V> BoundedCache<K, V> {
-    fn sort_keys(&mut self) {
-        self.entries.sort_by(|left, right| left.0.cmp(&right.0));
-    }
-}
-```
-
-**When to bound the type:** put a bound on a `struct` only when field well-formedness requires it (e.g., `T::Item`), `Drop` requires it, or the type intentionally encodes a closed domain marker (such as `ScopedPool<R: DbRole>`).
-
-## Validate before allocating and honest call-site naming (`Correct-but-Flat` → `Tasteful`)
-
-Both versions pass `clippy::pedantic`, but converting `&str` to `String` before validating allocates on every rejected call, `get_` adds Java noise to a plain getter, and naming a consuming transition like a pure check misleads callers.
-
-Correct-but-Flat — allocates on invalid `&str`, uses a `get_` prefix, and names a one-shot state consumer `reached`:
+Correct-but-Flat — allocates before validating, uses `get_`, and hides a consuming state change behind a passive check name:
 
 ```rust
 use std::str::FromStr;
@@ -48,22 +24,15 @@ impl TenantId {
     }
 }
 
-impl TryFrom<String> for TenantId {
-    type Error = InvalidTenantId;
-
-    fn try_from(value: String) -> Result<Self, Self::Error> {
-        if value.is_empty() || !value.bytes().all(|b| b.is_ascii_lowercase()) {
-            return Err(InvalidTenantId);
-        }
-        Ok(Self(value))
-    }
-}
-
 impl FromStr for TenantId {
     type Err = InvalidTenantId;
 
     fn from_str(raw: &str) -> Result<Self, Self::Err> {
-        Self::try_from(raw.to_owned())
+        let owned = raw.to_owned();
+        if owned.is_empty() || !owned.bytes().all(|b| b.is_ascii_lowercase()) {
+            return Err(InvalidTenantId);
+        }
+        Ok(Self(owned))
     }
 }
 
@@ -78,7 +47,7 @@ impl OneShotGate {
 }
 ```
 
-Tasteful — one validator rejects borrowed input before allocating and moves owned input without copying; `as_str` obeys `C-CONV`/`C-GETTER`; `take_signal` makes consumption visible at the call site:
+Tasteful — validates borrowed input before allocating, speaks `C-CONV`/`C-GETTER`, and makes consumption visible at the call site:
 
 ```rust
 use std::str::FromStr;
@@ -89,10 +58,6 @@ struct TenantId(String);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct InvalidTenantId;
 
-fn is_valid_tenant_id(raw: &str) -> bool {
-    !raw.is_empty() && raw.bytes().all(|b| b.is_ascii_lowercase())
-}
-
 impl TenantId {
     #[must_use]
     fn as_str(&self) -> &str {
@@ -100,22 +65,11 @@ impl TenantId {
     }
 }
 
-impl TryFrom<String> for TenantId {
-    type Error = InvalidTenantId;
-
-    fn try_from(value: String) -> Result<Self, Self::Error> {
-        if !is_valid_tenant_id(&value) {
-            return Err(InvalidTenantId);
-        }
-        Ok(Self(value))
-    }
-}
-
 impl FromStr for TenantId {
     type Err = InvalidTenantId;
 
     fn from_str(raw: &str) -> Result<Self, Self::Err> {
-        if !is_valid_tenant_id(raw) {
+        if raw.is_empty() || !raw.bytes().all(|b| b.is_ascii_lowercase()) {
             return Err(InvalidTenantId);
         }
         Ok(Self(raw.to_owned()))
@@ -133,63 +87,13 @@ impl OneShotGate {
 }
 ```
 
-## Consumer-driven public traits and absence
+## Conventions, bounds, and Edition 2024 `use<..>`
 
-Separate absence from failure on read-only lookups (`Option<&T>` or `Result<Option<&T>, E>` instead of `Err(NotFound)`). Implement `Debug` on every public non-sensitive type (so downstream wrappers can `#[derive(Debug)]`), annotate pure getters/constructors `#[must_use]`, and mark public evolving error/command enums `#[non_exhaustive]` while keeping closed outcome and state enums exhaustive so callers match without dead wildcards. Add `Borrow<str>`, `AsRef<str>`, `Display`, `FromStr`, or `TryFrom<String>` **when a caller needs that specific semantic** (and when `Display` is the canonical text form alongside `FromStr`, ensure formatting round-trips); when several validated string newtypes share the same conversions, factor them with a compact local macro instead of repeating 60-line impl blocks per type:
-
-```rust
-use std::borrow::Borrow;
-use std::collections::BTreeMap;
-
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-struct Key(String);
-
-impl Borrow<str> for Key {
-    fn borrow(&self) -> &str {
-        &self.0
-    }
-}
-
-struct Registry(BTreeMap<Key, u64>);
-
-impl Registry {
-    #[must_use]
-    fn lookup(&self, key: &str) -> Option<u64> {
-        self.0.get(key).copied()
-    }
-}
-```
-
-## Sealed traits, `const` assertions, and Edition 2024 `use<..>`
-
-Seal a trait only to protect a closed protocol invariant (such as transaction isolation or RLS scope modes). Pin critical `Send`/`Sync` and ABI/hot layout guarantees with `const` assertions, and use Edition 2024 `use<..>` precise capturing when an `impl Iterator` return excludes an unborrowed lifetime:
+- **Naming & docs:** `as_` borrows cheaply, `to_` converts, `into_` consumes ownership (pair borrowed `cause(&self)` with consuming `into_cause(self)` when callers need both); drop `get_` and redundant type-name repetition when unique on the receiver, and keep distinguishing prefixes when a type holds two siblings; name conversion direction unambiguously from the caller's viewpoint; avoid cryptic local type aliases and colliding nested names. Doc comments state the **observable contract** (call-time vs poll-time work, failure caching, mutation side effects) — delete stale narration.
+- **Bounds & standard traits:** put operation-only bounds on `impl`, not `struct` (bound `struct` only for `T::Item`, `Drop`, or closed domain markers like `ScopedPool<R: DbRole>`). Return `Option<&T>` / `Result<Option<&T>, E>` for read-only absence; derive/implement `Debug` on public non-sensitive types; mark evolving error/command enums `#[non_exhaustive]` while keeping closed outcome/state enums exhaustive; factor repetitive validated newtypes with a small macro taking a named predicate (never a `bool` flag).
+- **Sealing & precise capturing:** seal a trait only for a closed protocol invariant (prefer a `pub(crate)` enum when internal); pin critical `Send`/`Sync` or ABI layout with `const` assertions; use Edition 2024 `use<..>` when returning `impl Iterator` that excludes an unborrowed lifetime:
 
 ```rust
-mod sealed {
-    pub trait Sealed {}
-}
-
-pub trait TxMode: sealed::Sealed {
-    const READ_ONLY: bool;
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ReadOnly;
-impl sealed::Sealed for ReadOnly {}
-impl TxMode for ReadOnly {
-    const READ_ONLY: bool = true;
-}
-
-struct ClientHandle {
-    endpoint: String,
-}
-
-const _: () = {
-    const fn assert_send_sync<T: Send + Sync>() {}
-    assert_send_sync::<ClientHandle>();
-    assert!(size_of::<ClientHandle>() <= 64);
-};
-
 fn matching_lines<'a>(
     lines: &'a [&'a str],
     prefix: &str,
@@ -202,6 +106,4 @@ fn matching_lines<'a>(
 }
 ```
 
-**When to stay plain:** omit sealed traits when a `pub(crate)` enum already closes the set, and omit `const` size assertions on types whose layout is not performance- or ABI-sensitive.
-
-Sources: [Rust API Guidelines (`C-CONV`, `C-GETTER`, `C-STRUCT-BOUNDS`, `C-SEALED`, `C-DEBUG`)](https://rust-lang.github.io/api-guidelines/), [Jon Gjengset, *Rust for Rustaceans* (Ch. 2–3)](https://nostarch.com/rust-rustaceans), and [Rust Edition 2024 Precise Capturing](https://doc.rust-lang.org/edition-guide/rust-2024/rpit-lifetime-capture.html).
+Sources: [Rust API Guidelines (`C-CONV`, `C-GETTER`, `C-STRUCT-BOUNDS`, `C-SEALED`, `C-DEBUG`)](https://rust-lang.github.io/api-guidelines/), [Rust Edition 2024 Precise Capturing](https://doc.rust-lang.org/edition-guide/rust-2024/rpit-lifetime-capture.html).
