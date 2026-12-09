@@ -41,12 +41,12 @@ Write calm, production-grade Edition 2024 Rust that an engineer can trust under 
 - `rust-debugging` — causal root-cause diagnosis for flaky tests, async hangs/deadlocks, borrow/lifetime traces
 - `rust-review` — independent two-axis falsification review of a PR, diff, or crate
 
-## After First Green: Adversarial Audit Then Reading Polish (Same Session)
+## After First Green: Adversarial Audit Then Reading Polish
 
-Leave [references/post-green-audit.md](references/post-green-audit.md) closed while drafting. Once formatting, tests, and strict `clippy` pass for the first time, open it in its own command in this same session (never spawn a subagent for it): **first** falsify edge-case correctness, resource bounds, and concurrency races (fixing defects with regression tests), **then** perform one calm reading pass over touched `src/` files and re-run the verification floor.
+Leave [references/post-green-audit.md](references/post-green-audit.md) and [references/revision-pass.md](references/revision-pass.md) closed while drafting. Once formatting, tests, and strict `clippy` pass for the first time, open `post-green-audit.md` in its own command in this same session (never spawn an ad-hoc subagent for it): **first** falsify edge-case correctness, resource bounds, and concurrency races (fixing defects with regression tests), **then** polish reading clarity — either in-session for small diffs (`< 40` prod lines) or, when your repo wires a deterministic revise command, by committing green and handing substantial changes (`>= 40` prod lines) to [references/revision-pass.md](references/revision-pass.md) in an isolated cold-context worktree with frozen tests.
 
 ## Done When
 
 - Input/wire decoding is bounded and strict, invariants hold across all entry points (no swappable tuples, tuple keys, mode `bool`s, `pub`-field `validate(&self)` configs, leaked third-party errors, double-printed `#[source]`, or secret/PII leaks), and brownfield sibling paths share one invariant owner.
-- The post-green audit ([references/post-green-audit.md](references/post-green-audit.md)) ran in this session — Step 1 edge-case defects were fixed and covered by tests, Step 2 polished structure/reading without breaking behavior, and the final summary notes both.
+- The post-green audit ([references/post-green-audit.md](references/post-green-audit.md)) ran — Step 1 edge-case defects were fixed and covered by tests, Step 2 polished structure/reading without breaking behavior (in-session or via a deterministic revise pass), and the final summary notes both.
 - `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings -W clippy::pedantic` (plus `--lib -W clippy::unwrap_used -W clippy::expect_used`), and `cargo test` pass cleanly.
