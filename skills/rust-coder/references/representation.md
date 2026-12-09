@@ -1,158 +1,125 @@
-# Represent the Relationship
+# Honest Representation, Bounded Decoding, and Call-Site Clarity
 
-Use this reference when a struct accumulates `Option`/`bool` fields, repeated `is_valid_*` checks, raw primitives with distinct meanings, or denylists that can drift.
+Open when defining validated configs, bounded decoders/deserializers, domain newtypes, state enums, diff/composite structs, or function/macro flags.
 
-## Mode-coupled fields, positive bounds, and redacted `Debug`
+## Carry proven types; eliminate swappable tuples and `bool` modes (`Correct-but-Flat` → `Tasteful`)
 
-Represent mutually exclusive modes as enums, strictly positive bounds as `NonZeroU*`, and credentials with manual redacted `Debug`:
+Both versions pass `clippy::pedantic`, but `pub` fields with `validate(&self)` allow unvalidated construction and post-check mutation; same-type tuples (`(u64, u64)`, `(String, String)`) force readers to guess slot order; and `bool` selectors (including macro flags) hide which rule a call chose.
+
+Correct-but-Flat — public fields with `validate(&self)`, tuple key alias, `(T, T)` diff, and magic `bool`:
 
 ```rust
-use std::fmt;
-use std::num::NonZeroU64;
-use std::path::PathBuf;
+use std::time::Duration;
 
-#[derive(PartialEq, Eq)]
-enum Auth {
-    Unauthenticated,
-    Password(String),
+type AccountKey = (String, String);
+
+#[derive(Clone, Copy, Debug)]
+struct RetryConfig {
+    pub max_attempts: usize,
+    pub base_delay: Duration,
+    pub max_delay: Duration,
 }
 
-impl fmt::Debug for Auth {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Unauthenticated => f.write_str("Unauthenticated"),
-            Self::Password(_) => f.write_str("Password(<redacted>)"),
+impl RetryConfig {
+    fn validate(&self) -> Result<(), &'static str> {
+        if self.max_attempts == 0 || self.base_delay.is_zero() || self.max_delay < self.base_delay {
+            return Err("invalid retry config");
         }
+        Ok(())
     }
 }
 
-#[derive(Debug, PartialEq, Eq)]
-enum Transport {
-    Plaintext,
-    Tls { root_ca_path: Option<PathBuf> },
+struct PriceDiff {
+    changed: Vec<(AccountKey, (u64, u64))>,
 }
 
-#[derive(Debug, PartialEq, Eq)]
-struct Options {
-    auth: Auth,
-    transport: Transport,
-    max_rows: NonZeroU64,
+fn check_code(raw: &str, allow_dot: bool) -> bool {
+    !raw.is_empty() && raw.bytes().all(|b| b.is_ascii_lowercase() || (allow_dot && b == b'.'))
 }
 ```
 
-Keep `pub` fields direct only on passive DTOs whose fields are mutually independent. Any record with cross-field invariants or lifecycle state hides its fields behind fallible constructors and `const fn` getters, moves state-specific fields into the enum variant where they exist, and owns one exhaustive positive eligibility predicate (for example `InvoiceStatus::is_payable` matching `Open => true` rather than a denylist that lets a new `Draft` state slip through).
-
-## Parse once across all entry points
-
-A bare `#[derive(Deserialize)]` populates private fields directly and bypasses `try_new`, so pair `TryFrom<Raw>` with `#[serde(try_from = "Raw")]` on deserialized invariant types, and enforce the same constructor in database row decoders:
+Tasteful — private fields behind a fallible constructor flowing onward, named composite key, named `before`/`after` record, and self-documenting mode:
 
 ```rust
-const MAX_WIRE_SCALE: u8 = 38;
+use std::num::NonZeroUsize;
+use std::time::Duration;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct InvalidWireScale(u8);
-
-struct RawWireDecimal {
-    unscaled: i128,
-    scale: u8,
+enum RetryConfigError {
+    ZeroBaseDelay,
+    MaxDelayBelowBase,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct WireDecimal {
-    unscaled: i128,
-    scale: u8,
+struct RetryConfig {
+    max_attempts: NonZeroUsize,
+    base_delay: Duration,
+    max_delay: Duration,
 }
 
-impl WireDecimal {
-    #[must_use]
-    const fn try_new(unscaled: i128, scale: u8) -> Option<Self> {
-        if scale <= MAX_WIRE_SCALE {
-            Some(Self { unscaled, scale })
-        } else {
-            None
+impl RetryConfig {
+    const fn try_new(
+        max_attempts: NonZeroUsize,
+        base_delay: Duration,
+        max_delay: Duration,
+    ) -> Result<Self, RetryConfigError> {
+        if base_delay.is_zero() {
+            return Err(RetryConfigError::ZeroBaseDelay);
         }
+        if max_delay.as_nanos() < base_delay.as_nanos() {
+            return Err(RetryConfigError::MaxDelayBelowBase);
+        }
+        Ok(Self {
+            max_attempts,
+            base_delay,
+            max_delay,
+        })
+    }
+
+    const fn max_attempts(&self) -> NonZeroUsize {
+        self.max_attempts
     }
 }
 
-impl TryFrom<RawWireDecimal> for WireDecimal {
-    type Error = InvalidWireScale;
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct AccountKey {
+    tenant: String,
+    code: String,
+}
 
-    fn try_from(raw: RawWireDecimal) -> Result<Self, Self::Error> {
-        Self::try_new(raw.unscaled, raw.scale).ok_or(InvalidWireScale(raw.scale))
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Change<T> {
+    before: T,
+    after: T,
+}
+
+struct PriceDiff {
+    changed: Vec<(AccountKey, Change<u64>)>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CodeGrammar {
+    Plain,
+    Dotted,
+}
+
+fn is_valid_code(raw: &str, grammar: CodeGrammar) -> bool {
+    if raw.is_empty() {
+        return false;
     }
-}
-```
-
-Wrap distinct primitives in single-field newtypes whenever swapping arguments would compile silently. Keep domain arithmetic explicitly `checked_*` (never `saturating_*` on ledgers, quotas, or refundable counters where clamping corrupts later refunds; reserve `saturating_*` for bounded backoff/metrics; prefer `Option` via `checked_add` for deadlines when saturation at `MAX` makes valid writes dead-on-arrival; keep money in `i64` minor units with `i128` intermediates). Keep internal maintenance (sweeps, cache eviction, compaction) observationally invisible so callers see identical results and error variants before and after cleanup.
-
-## Positional tuples and mode flags (`Correct-but-Flat` → `Tasteful`)
-
-Both versions pass `clippy::pedantic`, but positional tuples and magic `bool` flags force callers to remember slot order and admit impossible combinations (such as `(None, true)` for a cache hit with no value, or silently swapped `canonical`/`authority` strings).
-
-Correct-but-Flat — exposes an impossible `(None, true)` hit, two swappable `String`s, and a magic `bool`:
-
-```rust
-struct Snapshot(u64);
-
-fn lookup_cached(cached: Option<Snapshot>) -> (Option<Snapshot>, bool) {
-    match cached {
-        Some(snapshot) => (Some(snapshot), true),
-        None => (None, false),
-    }
-}
-
-fn resolve_authority(host: &str, is_ipv6: bool) -> (String, String) {
-    let canonical = host.to_ascii_lowercase();
-    let authority = if is_ipv6 {
-        format!("[{canonical}]")
-    } else {
-        canonical.clone()
-    };
-    (canonical, authority)
-}
-```
-
-Tasteful — makes hit-without-value unrepresentable, names swappable positions, and makes the call site self-documenting:
-
-```rust
-struct Snapshot(u64);
-
-enum CacheLookup {
-    Hit(Snapshot),
-    Miss(Option<Snapshot>),
-}
-
-struct AdmittedHost {
-    canonical: String,
-    authority: String,
-}
-
-#[derive(Clone, Copy)]
-enum HostKind {
-    DomainOrIpv4,
-    Ipv6,
-}
-
-fn lookup_cached(cached: Option<Snapshot>) -> CacheLookup {
-    match cached {
-        Some(snapshot) => CacheLookup::Hit(snapshot),
-        None => CacheLookup::Miss(None),
-    }
-}
-
-fn resolve_authority(host: &str, kind: HostKind) -> AdmittedHost {
-    let canonical = host.to_ascii_lowercase();
-    let authority = match kind {
-        HostKind::DomainOrIpv4 => canonical.clone(),
-        HostKind::Ipv6 => format!("[{canonical}]"),
-    };
-    AdmittedHost {
-        canonical,
-        authority,
+    match grammar {
+        CodeGrammar::Plain => raw.bytes().all(|b| b.is_ascii_lowercase()),
+        CodeGrammar::Dotted => raw.bytes().all(|b| b.is_ascii_lowercase() || b == b'.'),
     }
 }
 ```
 
-**When to stay plain:** keep ordinary absence (`Option<T>`), single-field transparent newtypes with private `.0`, and immediately destructured pairs (such as `split_once`) plain; skip newtypes for local indices or single-helper values, and omit `Default` when no neutral value exists.
+## Entry-point invariants, bounded decoding, and restraint
 
-Sources: [Alexis King, *Parse, Don't Validate*](https://lexi-lambda.github.io/blog/2019/11/05/parse-don-t-validate/), [Effective Rust, Item 1](https://www.lurklurk.org/effective-rust/use-types.html), [Rust API Guidelines (`C-CUSTOM-TYPE`)](https://rust-lang.github.io/api-guidelines/type-safety.html#arguments-convey-meaning-through-types-not-bool-or-option-c-custom-type), and [Serde `#[serde(try_from)]`](https://serde.rs/container-attrs.html#serdetry_from--fromtype).
+- **Bound and reject *before* allocating:** when deserializing untrusted collections with a configured cap, enforce the cap incrementally during decode (e.g. via `DeserializeSeed` / bounded `SeqAccess`) so an oversized payload fails on the first excess element without allocating the entire vector. Keep the wire schema readable — delegate per-element decoding to concise derived structs rather than hand-rolling giant visitors.
+- **Strict wire semantics (`omitted != null`, object-only shapes):** pair `TryFrom<Raw>` with `#[serde(try_from = "Raw")]` and `#[serde(deny_unknown_fields)]`; where omitting an optional field differs from sending explicit `null`, reject explicit `null` rather than letting plain `Option<T>` swallow it; where a JSON object is contracted (including internally tagged enums), verify an object shape rather than accepting array encodings. Enforce the same constructors in DB decoders and never discard the constructed type after checking.
+- **State-local variants & allowlists:** put state-specific fields inside their enum variant only when states are mutually exclusive; prefer one exhaustive positive allowlist (`is_payable`) over drifting denylists; manually redact secrets/PII in `Debug`.
+- **Checked domain math & invisible maintenance:** use `checked_*` on ledgers, quotas, capacities, and deadlines, committing the exact validated result rather than recomputing; keep sweeps and cache eviction observationally invisible.
+- **Boundary:** keep `pub` fields on passive DTOs or large input parameter structs validated at construction (binding the validated form inside the owning state); keep ordinary `Option<T>`, immediately destructured pairs (`split_once`), and stored data `bool`s plain; when two modes are always literal and run distinct logic, split into two functions (`is_plain_code`, `is_dotted_code`) instead of an enum; drop redundant aliases/types that prevent no caller mistake, and omit `Default` when no neutral state exists.
+
+Sources: [Alexis King, *Parse, Don't Validate*](https://lexi-lambda.github.io/blog/2019/11/05/parse-don-t-validate/), [Rust API Guidelines (`C-CUSTOM-TYPE`)](https://rust-lang.github.io/api-guidelines/type-safety.html#arguments-convey-meaning-through-types-not-bool-or-option-c-custom-type), [Serde `#[serde(try_from)]`](https://serde.rs/container-attrs.html#serdetry_from--fromtype).

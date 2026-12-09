@@ -128,7 +128,7 @@ def build_crate(crate_dir: Path, blocks: list[Block], strict_clippy: bool) -> di
         mod_file = src_dir / f"{mod_name}.rs"
         mod_file.write_text(block.code + "\n", encoding="utf-8")
         mod_map[f"src/{mod_name}.rs"] = block
-        lib_lines.append(f"mod {mod_name};")
+        lib_lines.append(f"pub mod {mod_name};")
 
     (src_dir / "lib.rs").write_text("\n".join(lib_lines) + "\n", encoding="utf-8")
     return mod_map
