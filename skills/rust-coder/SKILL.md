@@ -41,9 +41,13 @@ Write calm, production-grade Edition 2024 Rust that an engineer can trust under 
 - `rust-debugging` — causal root-cause diagnosis for flaky tests, async hangs/deadlocks, borrow/lifetime traces
 - `rust-review` — independent two-axis falsification review of a PR, diff, or crate
 
+## New Crates & Major Public APIs: Zero-Logic Session 0
+
+For a **new crate or major public API/wire contract**, separate public-API design from implementation so neither competes for one session's budget: run a short **Session 0** using [references/api-architect.md](references/api-architect.md) to commit a `cargo check`-green `todo!()` public surface (`< 220` lines, zero validation or runtime bodies), then start a **fresh Session 1** to implement all logic, remove `no_run` from crate doctests, run `post-green-audit.md`, and finish with a cold revision pass (`revision-pass.md`). Leave `api-architect.md` closed on ordinary or brownfield edits.
+
 ## After First Green: Adversarial Audit Then Reading Polish
 
-Leave [references/post-green-audit.md](references/post-green-audit.md) and [references/revision-pass.md](references/revision-pass.md) closed while drafting. Once formatting, tests, and strict `clippy` pass for the first time, open `post-green-audit.md` in its own command in this same session (never spawn an ad-hoc subagent for it): **first** falsify edge-case correctness, resource bounds, and concurrency races (fixing defects with regression tests), **then** polish structure and reading clarity — either in-session for small diffs (`< 40` prod lines) or, when your repo wires a deterministic revise command, by committing green and handing substantial changes (`>= 40` prod lines) to [references/revision-pass.md](references/revision-pass.md) in an isolated cold-context worktree with frozen tests (exit `4` flags cold `Suspected defects` for triage).
+Leave [references/api-architect.md](references/api-architect.md), [references/post-green-audit.md](references/post-green-audit.md), and [references/revision-pass.md](references/revision-pass.md) closed while drafting. Once formatting, tests, and strict `clippy` pass for the first time, open `post-green-audit.md` in its own command in this same session (never spawn an ad-hoc subagent for it): **first** falsify edge-case correctness, resource bounds, and concurrency races (fixing defects with regression tests), **then** polish structure and reading clarity — either in-session for small diffs (`< 40` prod lines) or, when your repo wires a deterministic revise command, by committing green and handing substantial changes (`>= 40` prod lines) to [references/revision-pass.md](references/revision-pass.md) in an isolated cold-context worktree with frozen tests (exit `4` flags cold `Suspected defects` for triage).
 
 ## Done When
 
