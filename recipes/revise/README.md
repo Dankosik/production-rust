@@ -35,10 +35,12 @@ In your project `AGENTS.md`:
 
 | Harness | Auto-detected via | Invocation |
 | --- | --- | --- |
-| Claude Code | `CLAUDECODE` / `CLAUDE_CODE_ENTRYPOINT` / `claude` in `PATH` | `claude -p --permission-mode acceptEdits --no-session-persistence` |
-| OpenAI Codex | `CODEX_THREAD_ID` / `CODEX_SANDBOX` / `codex` in `PATH` | `codex exec --full-auto -` |
+| Claude Code | `CLAUDECODE` / `CLAUDE_CODE_ENTRYPOINT` / `claude` in `PATH` | `claude -p --permission-mode acceptEdits --tools Read,Edit,Write,Glob,Grep,Bash --allowedTools ... --no-session-persistence` (strips nested `CLAUDECODE` env vars) |
+| OpenAI Codex | `CODEX_THREAD_ID` / `CODEX_SANDBOX` / `codex` in `PATH` | `codex exec -s workspace-write --ephemeral --add-dir <CARGO_TARGET_DIR> --add-dir <worktree-git-dir> -o <reply> -` |
 | Microsoft FreeHand | `FREEHAND_SESSION` / `freehand` in `PATH` | `freehand --model <author> --effort <author> -p -` (auto `--wait 100` under FreeHand's 120s shell timeout; re-run to keep waiting) |
 | Custom CLI | `REVISE_CMD` env var | Receives the prompt on stdin inside the temporary worktree |
+
+Exit codes: `0` accepted or skipped (including small `< --min-lines` follow-up fixes after an accepted revision), `1` agent CLI / baseline verify failure, `2` dirty author working tree, `3` worker still running, `4` revision accepted **and** cold reviser reported concrete `Suspected defects` requiring author triage.
 
 Useful flags and environment variables:
 

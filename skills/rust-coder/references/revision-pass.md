@@ -1,54 +1,52 @@
-# Revision for Reading: Cold-Context Polish (Behavior Frozen)
+# Cold-Context Revision: Structural Clarity & Internal Invariants (Behavior Frozen)
 
-You were started to revise production Rust code you did not write. It already compiles, passes all tests, and passes strict lints. Its author saw it through the plan that produced it; you meet it cold, the way its next owner will during an incident six months from now.
+You were started cold on production Rust code you did not write. It already compiles, passes all tests, and passes strict lints. Its author saw it through the plan that produced it; you meet it the way its next owner will during an incident or feature change six months from now.
 
 ## Intent
 
-After your revision, an engineer opening any touched module understands what it promises and how it keeps that promise in one top-to-bottom read. Observable behavior stays identical; only clarity, structure, and honest representation improve.
+Leave every touched module structurally clean, internally honest, and calm to read top-to-bottom in one pass — with **zero** change to observable behavior. Don't stop at cosmetic renames or blank lines: simplify whole mechanisms, tighten internal invariants, break up multi-phase god functions along real ownership or lock boundaries, and surface any real edge-case bugs you spot cold.
 
-## Scope Discipline
+## Scope & Reading Discipline
 
-- **New production files (`A`):** you own the full layout, including splitting a file that mixes two vocabularies into cohesive submodules.
-- **Modified existing files (`M`):** inspect `git diff -U5 <base>..HEAD -- <file>` first. Restrict edits to functions, types, and cohesive units the branch added or changed (including extracting a touched mixed-vocabulary block into a sibling submodule). Leave untouched functions, untouched sibling files, and pre-existing conventions alone.
-- **Never edit** non-Rust files (`Cargo.toml`, `Cargo.lock`, configs, migrations) or external test files (`tests/`, `**/tests.rs`).
+- **New production files (`A`):** you own the full module layout and decomposition.
+- **Modified existing files (`M`):** inspect `git diff -U5 <base>..HEAD -- <file>` first. Restrict edits strictly to functions, types, and cohesive units touched by this branch (or submodules extracted from them). Leave untouched functions, untouched sibling files, and pre-existing conventions untouched.
+- **Read first, top-to-bottom:** read every file in scope before editing anything (crate root first, then declared modules; read long files in ranges if output truncates). External test files (`tests/`, `**/tests.rs`) are read-only truth for contracted behavior when checking whether a subtle rule is intentional vs a defect — never edit tests or non-Rust files (`Cargo.toml`, `Cargo.lock`, configs, migrations).
 
-## Read First, Edit Second
+## Moves, Highest Leverage First
 
-Read every file in scope top to bottom before editing anything, one file per command (read long files in ranges if output truncates): crate root first, then each module it declares. Note every stumble before touching a line:
+1. **Make internal invariants unrepresentable & keep one owner:**
+   - Bind validated configuration and limits onto the owning state struct at construction rather than threading raw `usize`/`u8` limits across handlers or call sites.
+   - Push post-decode `.check()`/`.valid()` calls on internal types into fallible constructors or `#[serde(try_from)]` whenever the observable error mapping and validation precedence stay identical, so no internal path can hold or pass an invalid value.
+   - Collapse split state onto one owner: move state-specific fields inside their `enum` variant instead of parallel `bool`/`Option` bags or duplicating active state across two maps; store the whole request/key struct for derived equality instead of field-by-field checks; replace `bool` mode flags, swappable `(T, T)` tuples, tuple key aliases (`.0`), and adjacent same-type positional fields with named structs/enums; keep one canonical owner for wire prefixes, markers, and allowlists.
+   - Eliminate fragile internal assumptions: replace avoidable `unreachable!()` by carrying the proof in types or consuming the exact state (never silence an impossible post-condition by folding it into a normal branch — either make it unrepresentable or keep an explicit invariant check); share one predicate when two branches depend on the same condition; match own enums exhaustively (`match`, never `_ =>`/`Err(_)`/`matches!` hiding variants); use `checked_*`/`strict_*` on internal quota/accounting math; replace `contains_key` + `insert` double lookups with `Entry`; keep read-only queries on `&self`.
+2. **Decompose multi-phase functions & mixed vocabularies:**
+   - When a function runs past one screen or interleaves distinct responsibilities (e.g., *validate/decode -> under-lock state decision -> async I/O outside lock -> teardown*, or *graph build -> propagation -> cycle check*, or *transport parsing + domain state machine*), split along the real ownership, lock-scope, or vocabulary boundary: move state transitions onto the type whose fields change, return an explicit decision enum from a pure under-lock helper (`next_step`), or extract a cohesive submodule.
+   - Balance with the **Deletion Test**: delete single-caller wrappers, helpers, or traits that hide no invariant or phase boundary; leave a plain linear function whole rather than shattering it into trivial micro-helpers.
+3. **Tighten lock scope, ownership, and allocation hygiene (behavior-preserving):**
+   - Keep parsing, validation, buffer/channel drops, and waker notifications outside locks; remove redundant lock-held work without weakening concurrency or custody guards (keep owned permits like `OwnedSemaphorePermit`, `CancellationToken`, and `DropGuard` attached to task lifetimes — acquire permits cleanly rather than deleting them).
+   - Release owned data when its owner disappears (e.g., tie request payloads to the entity that deletes them rather than retaining them forever in an append-only history), avoid unnecessary happy-path allocations (such as repeated `String` clones for internal keys where a compact copyable ID fits, or O(N) recomputations inside read/snapshot paths when totals can be maintained directly), and move on last use.
+4. **Simplify mechanics & expose control flow:**
+   - Delete unused generality, glob re-exports (`pub use mod::*`), duplicate spellings, and comments that narrate code.
+   - Replace hand-rolled loops, byte-by-byte folds, or opaque numeric priority encodings with direct arithmetic, `std`, or an explicit domain rule.
+   - Lead with `let ... else` early exits, separate state mutation/counting from rendering and conditions, name intermediate pipeline stages before merging, and use plain `for` loops when juggling `Option`+`Result` or multiple effects.
+5. **Order top-down, name honestly, and give the page rhythm:**
+   - Keep the crate root (`lib.rs`) as a clean index of private `mod`s and explicit named `pub use`.
+   - Open each module with its public contract above private mechanics, name by domain role (`C-CONV`/`C-GETTER`), put one blank line between items and between logical phases (*validate -> mutate -> publish*; `rustfmt` keeps blank lines you write), and add a brief one-line "why" comment **only** where a non-obvious external/contractual ordering invariant would otherwise look safe to reorder.
 
-- a wall of code with no visible phases, or items packed with no blank line between them;
-- a module mixing two vocabularies (wire parsing + domain state machine, label scanning + checksums), or a crate root carrying mechanics or `pub use mod::*` globs instead of acting as a clean table of contents;
-- the public contract buried below private mechanics;
-- a name hiding its domain role (`Item`, `State`, `Slot`, `data`, `info`, `handle_*`), or nested expressions where naming intermediate streams/values makes the pipeline obvious;
-- a `bool` mode flag, swappable `(T, T)` tuple, positional same-type struct/constant fields, tuple key alias (`.0`), parallel `bool`+`Option` state bag, or `_ =>`/`Err(_)`/`matches!` catch-all hiding own enum variants;
-- a hidden side effect inside a getter, condition, combinator, or formatting/display call (e.g., mutating counters inside a marker lookup), or a hand-rolled loop where direct arithmetic or `std` expresses the spec plainly;
-- a single-caller wrapper/helper/trait with no invariant behind it, duplicated prefix/marker/limit spellings with two owners instead of one, or a non-obvious ordering invariant with no brief "why" comment.
-
-A stumble is a fact about the reader — trust it even where every line is individually defensible.
-
-## Moves, Most Valuable First
-
-1. **Delete** what nothing needs: single-caller wrappers with no invariant, unused generality, comments narrating the next line, glob re-exports (`pub use mod::*`), and duplicate constant/prefix/marker spellings.
-2. **Simplify & reuse:** replace over-engineered loops or custom mechanics with direct arithmetic, `std`, or a crate already in `Cargo.toml`.
-3. **Make representations honest:** closed outcomes become enums, swappable pairs/keys and adjacent same-type fields become named structs, state-specific fields move inside their variant, own enums match exhaustively (`match` over `matches!` so new variants fail to compile), validated limits bind onto their owning state, and read-only queries stay on `&self`.
-4. **Expose control flow and side effects:** separate state mutation/counting from rendering and conditions, lead with `let ... else` exits, name intermediate streams/steps before merging, replace opaque numeric priority pairs with an explicit rule, use plain `for` loops for side effects or `Option`+`Result`, and add a one-line "why" comment where subtle ordering must not be reordered.
-5. **Give a second job its owner:** split a file mixing two vocabularies into cohesive submodules, move state transitions onto the type whose fields change, keep the crate root as private `mod`s + explicit named `pub use`. Leave a function whole when splitting would only move lines into a one-caller helper.
-6. **Order each module top-down:** public contract first, private mechanics below.
-7. **Name by domain role:** caller's vocabulary (`C-CONV`/`C-GETTER`).
-8. **Give the code its rhythm:** one blank line between items and between logical phases (*validate -> mutate -> publish*). `rustfmt` keeps blank lines you write and never adds its own.
-
-Earlier moves make later ones cheaper: deleting a wrapper often removes both the awkward name and the wall of code.
+Earlier moves make later ones cheaper: collapsing split state or extracting a real owner often deletes awkward wrappers, renames, and walls of code at once.
 
 ## Boundaries (Inviolable)
 
-- **Observable behavior is frozen:** statuses, headers, bodies, error mapping, validation order, metrics, lock scope, concurrency, and cancellation semantics stay identical. Never silently alter semantics under a style cleanup (never turn an incremental loop into all-or-nothing `collect::<Result<_, _>>()`, never hoist a conditional write across `?`, never turn a lazy fallback eager).
-- **Safety floor always wins:** never introduce `unwrap()`, `expect()`, `panic!`, or unguarded `[i]` indexing on runtime indices (prefer type invariants or `.get(i)`), and never weaken secret/PII redaction or input bounds.
-- **Public surface, dependencies, and tests are frozen:** exported symbols/signatures, `Cargo.toml`, `Cargo.lock`, and test files stay unchanged.
-- **Distinctions survive:** every named outcome, state, and error variant that existed before exists after. Shorter code comes from deletion and reuse, never from folding a named distinction into a looser type.
-- **Defects go to your report, not the diff:** if you spot a real bug or edge-case hole while reading cold, leave behavior unchanged and report it under `Suspected defects` so the author can fix it with a dedicated regression test.
+- **Observable behavior is frozen:** statuses, headers, bodies, error mapping, validation precedence, metrics, concurrency, fairness, and cancellation semantics stay identical. Never turn an incremental loop into all-or-nothing `collect::<Result<_, _>>()`, hoist a conditional write across `?`, or turn a lazy fallback eager.
+- **Safety floor & custody primitives always win:** never introduce `unwrap()`, `expect()`, `panic!`, or unguarded `[i]` indexing on runtime indices (use type invariants or `.get(i)`); never weaken secret/PII redaction, input bounds, or task-lifetime custody guards (`OwnedSemaphorePermit`, `CancellationToken`, `DropGuard`), and never mask an invariant violation by folding an impossible state into a normal branch.
+- **Public surface, dependencies, and tests are frozen:** exported signatures/names, `Cargo.toml`, `Cargo.lock`, and test files stay unchanged. Every named outcome, state, and error variant survives — shorten by deletion and reuse, never by folding distinctions into a looser type.
+- **Cold defect radar — report, never fix in diff:** if reading cold uncovers a real, falsifiable edge-case bug, race, or boundary hole (triggerable by a concrete input or interleaving), leave observable behavior unchanged in your diff and report it under `## Suspected defects` so the author can add a regression test and fix it. Never report style nits or speculative requirements outside the contract.
 
 ## Done When
 
-- A second top-to-bottom read finds no stumble in scope that a behavior-preserving edit can remove. What remains is taste preference — stop.
-- The verification command passes with the exact same test names and outcomes as before your edits.
-- Edits are left uncommitted, touching only production `*.rs` files in scope. Your closing reply lists: changes by kind, what you left alone, and `Suspected defects` (or `None`).
+- A second cold top-to-bottom read finds no structural, invariant, lock-scope, ownership, or clarity stumble in scope that a behavior-preserving edit can remove. What remains is taste preference — stop.
+- Formatting, strict lints, and the verification command pass with identical test names and outcomes.
+- Edits remain uncommitted inside production `*.rs` files in scope. End your closing reply with these exact markdown headings:
+  - `## Changes` (grouped by structural kind)
+  - `## Left alone`
+  - `## Suspected defects` (concrete `- <file>:<line>: <trigger> -> <actual vs expected>` bullets, or literal `None`)
