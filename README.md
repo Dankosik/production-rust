@@ -152,11 +152,15 @@ cp -R production-rust/skills/rust-* .agents/skills/
 
 See [recipes/freehand/README.md](recipes/freehand/README.md) for a minimal `AGENTS.md` and an optional universal `pre_bash`/`post_bash` hook that ensures matching `SKILL.md` and `references/*.md` files are batch-read before the first `.rs` or `.sql` edit.
 
+### Cold-Context Reading Revision (Optional Post-Green Recipe)
+
+See [recipes/revise/README.md](recipes/revise/README.md) for a drop-in, zero-dependency `revise.py` command that hands committed green production Rust changes (`>= 40` lines) to one cold-context reading pass ([revision-pass.md](skills/rust-coder/references/revision-pass.md)) inside an isolated temporary `git worktree` and accepts edits as a separate commit only when formatting, Clippy, and exact test names/outcomes match.
+
 ## Skills Included
 
 | Skill | Focus | Progressive-Disclosure References |
 | --- | --- | --- |
-| [rust-coder](skills/rust-coder/SKILL.md) | Bounded decoding, honest types, deep seams, Deletion Test, lifetime-matched ownership, error chains, same-session post-green audit | [representation](skills/rust-coder/references/representation.md), [ownership](skills/rust-coder/references/ownership.md), [deep-seams](skills/rust-coder/references/deep-seams.md), [api-and-traits](skills/rust-coder/references/api-and-traits.md), [error-chains](skills/rust-coder/references/error-chains.md), [responsibility](skills/rust-coder/references/responsibility.md), [post-green-audit](skills/rust-coder/references/post-green-audit.md) |
+| [rust-coder](skills/rust-coder/SKILL.md) | Bounded decoding, honest types, deep seams, Deletion Test, lifetime-matched ownership, error chains, post-green audit & cold revision | [representation](skills/rust-coder/references/representation.md), [ownership](skills/rust-coder/references/ownership.md), [deep-seams](skills/rust-coder/references/deep-seams.md), [api-and-traits](skills/rust-coder/references/api-and-traits.md), [error-chains](skills/rust-coder/references/error-chains.md), [responsibility](skills/rust-coder/references/responsibility.md), [post-green-audit](skills/rust-coder/references/post-green-audit.md), [revision-pass](skills/rust-coder/references/revision-pass.md) |
 | [rust-tokio](skills/rust-tokio/SKILL.md) | Cancel-safe `select!`, pinned clamped timers, `mpsc::reserve()`, pre-commit fencing, `DropGuard`, `OwnedSemaphorePermit` | [cancel-and-leases](skills/rust-tokio/references/cancel-and-leases.md), [execution-lifetime](skills/rust-tokio/references/execution-lifetime.md) |
 | [rust-http-api](skills/rust-http-api/SKILL.md) | Axum `FromRequestParts` auth-before-decode (`401` before `400`/`422`), SSE permit custody, `Idempotency-Key`, RFC 9457 | — |
 | [rust-postgres](skills/rust-postgres/SKILL.md) | Zero I/O inside transactions, Type-State RLS scopes, `CommitUnknown` recovery, PgBouncer/Odyssey pooling, two-step migrations | — |
