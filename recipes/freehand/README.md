@@ -55,3 +55,17 @@ How it works:
 - Discovers installed `rust-*` skills dynamically from `.agents/skills`, `.freehand/skills`, and `$FREEHAND_HOME/skills` (default `~/.freehand/skills`).
 - Before the first `.rs` or `.sql` write in a session, blocks the command (exit `2`) only if the applicable `SKILL.md` / `references/*.md` files have not been read yet, printing the single batched `cat` command to load them.
 - Once read, stays silent for the rest of the session. Set `PRODUCTION_RUST_SKIP_PREFLIGHT=1` to bypass for a one-off command.
+
+## 4. Running the Unified Pipeline in FreeHand (Zero Wrapper Scripts)
+
+FreeHand has no built-in subagent roles, so spawn fresh cold sessions directly from shell inside share-nothing clones (`git clone --local`), unsetting `FREEHAND_SESSION` and raising `timeout_s` above the 120 s default:
+
+```bash
+# Cold read-only critic (verify `git status --porcelain` stayed clean after return):
+(cd "$repo" && env -u FREEHAND_SESSION freehand --model "$MODEL" --effort high -p - < brief.md > critic.out 2> critic.err)
+
+# Parallel Branch A and Branch B in two separate clones (retire loser with `rm -rf`):
+(cd "$clone_a" && env -u FREEHAND_SESSION freehand --model "$MODEL" --effort medium -p - < brief_a.md > a.out 2> a.err) &
+(cd "$clone_b" && env -u FREEHAND_SESSION freehand --model "$MODEL" --effort medium -p - < brief_b.md > b.out 2> b.err) &
+wait
+```

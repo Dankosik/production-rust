@@ -1,6 +1,6 @@
 # Session 0 — API & Boundary Architect (Zero-Logic Public Surface, `cargo check` Green)
 
-Open this reference **only** for a dedicated **Session 0** designing a new Rust crate or a major public API/wire contract **before** a separate fresh engineering session implements all logic and writes tests. Leave this file closed on ordinary or internal brownfield edits.
+Open this reference **only** for a dedicated **Session 0** whenever a substantive Rust task introduces or changes a public API or wire contract **before** fresh implementation sessions write logic and tests. Leave this file closed on purely internal edits where `HEAD` already fixes the public API.
 
 ## Intent & Self-Contained Scope
 
@@ -13,7 +13,7 @@ This brief is self-contained: read only the task contract, `Cargo.toml`, and exi
 - **Every non-trivial body MUST be `todo!()`** — including `try_new`, `FromStr`, `TryFrom`, `Deserialize`, parsers, evaluators, diffs, and runtime methods. Only `#[derive(...)]`, `#[error(...)]`, 1-line `const fn` getters, `Display`/`Debug`, `Borrow`/`AsRef`, and `is_empty()` may carry bodies.
 - Keep new-crate skeletons compact (typically **< 220 production lines**; factor repeated identifier newtypes through a small `macro_rules!`, and never inflate with logic). Leave private fields minimal (`_private: ()` or minimal placeholders) so Session 1 freely chooses maps, locks, and algorithms; write zero loops, parsers, concurrency drivers, or tests.
 - **Compiling opaque-return stubs:** use `#[allow(unreachable_code)] { todo!(); std::iter::empty() }` (or a named iterator when callers benefit from naming it) instead of `Box<dyn Iterator>`; use `async move { todo!() }` for call-time `fn -> impl Future<...> + Send + use<...>`.
-- **Brownfield major-seam evolution (only when evolving a crate's public seam or adding a public subsystem):** keep all untouched files, existing passing bodies, and existing tests intact; edit or add only the evolved public types, error variants, and `todo!()` stubs for new or signature-changed methods.
+- **Brownfield public-API evolution (when evolving a crate's public seam or adding a public subsystem):** keep all untouched files, existing passing bodies, and existing tests intact; edit or add only the evolved public types, error variants, and `todo!()` stubs for new or signature-changed methods.
 
 ## Design It Twice on Irreversible Public Seams
 
@@ -46,5 +46,5 @@ Before writing files, pause on the 1–2 hardest public seams that Session 1 and
 
 - Keep `Cargo.toml` and `Cargo.lock` unchanged (unless creating a brand-new crate manifest).
 - Run `cargo fmt --check`, `cargo check` (`--lib` on brownfield with pending test updates), and **`cargo test --doc`** so the `no_run` usage sketch compiles against real signatures (silence unused params inside `todo!()` with `let _ = ...;` without crate-wide `#![allow(...)]`). Defer `clippy` and unit tests to Session 1.
-- Re-read every `src/*.rs` cold as both caller and implementer and run a one-shot cold API critic ([api-critic.md](api-critic.md)) before committing to prune over-exported internals and catch any remaining seam, trait, diagnostic, or semantic-doc flaw.
-- Commit the compiling skeleton with 3–5 concrete falsifiable contract invariants, and hand off to a **fresh Session 1** to: (1) preserve the type-safety bar and public boundaries in `HEAD`, (2) verify subtle semantic rules (direction, edge bounds, precedence, rollback) directly against the task contract rather than treating S0 docs as infallible, (3) implement and exhaustively test 100% of behavior and remove `no_run` from crate doctests, and (4) run `post-green-audit.md` and a cold revision pass (`revision-pass.md`).
+- Re-read every `src/*.rs` cold as both caller and implementer and run one fresh read-only reviewer API critique ([api-critic.md](api-critic.md) with a pointer brief — zero file stuffing) before committing to prune over-exported internals and catch any remaining seam, trait, diagnostic, or semantic-doc flaw.
+- Commit the compiling skeleton with 3–5 concrete falsifiable contract invariants, and hand off to **fresh implementation sessions** in isolated clones to: (1) preserve the type-safety bar and public boundaries in `HEAD`, (2) verify subtle semantic rules (direction, edge bounds, precedence, rollback) directly against the task contract rather than treating S0 docs as infallible, (3) implement and exhaustively test 100% of behavior and remove `no_run` from crate doctests, and (4) finish the unified pipeline (`post-green-audit.md`, parallel synthesis, mutation triage, and an isolated cold revision pass `revision-pass.md`).

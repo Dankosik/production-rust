@@ -1,0 +1,11 @@
+# Drop-in `.cargo/mutants.toml` for diff-scoped mutation triage
+# (see `skills/rust-coder/references/mutation-triage.md`).
+test_tool = "nextest"
+additional_cargo_args = ["--locked"]
+minimum_test_timeout = 20
+copy_vcs = false
+copy_target = false
+
+# Suppress pure serde expecting() boilerplate while keeping fmt::Debug / fmt::Display
+# visible so secret/redaction mutations are never silently skipped.
+exclude_re = ["Visitor.*>::expecting\\b"]
