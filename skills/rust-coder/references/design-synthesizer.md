@@ -1,6 +1,6 @@
 # Cold Read-Only Design-It-Twice Selector & Synthesizer
 
-Two independent, green Rust implementations (`branch_a/` and `branch_b/`) were built against the same Session 0 public API and task contract, and their integration test suites were cross-tested against each other (`cross_tests.json`).
+Two independent, green Rust implementations (`branch_a/` and `branch_b/`) were built against the same fixed public API (from Session 0 or existing `HEAD`) and task contract, and their integration test suites were cross-tested against each other (`cross_tests.json`).
 
 You are **strictly read-only** against `branch_a/` and `branch_b/`: read the task contract, `cross_tests.json`, and the relevant `Cargo.toml`, `src/`, and `tests/` files in both branches directly, then emit your synthesis plan matching the JSON schema below (to stdout, or to `SYNTHESIS_PLAN.json` when explicitly instructed).
 
