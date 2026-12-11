@@ -1,6 +1,6 @@
 # Public API Naming, Trait Bounds, and Contracts
 
-Open when naming public methods or conversions, bounding generics, choosing standard trait impls, sealing traits, or documenting contracts.
+Open when naming public methods or conversions, bounding generics, choosing standard trait impls, or sealing traits.
 
 ## Naming, direction, and validate-before-allocate (`Correct-but-Flat` → `Tasteful`)
 
@@ -89,7 +89,7 @@ impl OneShotGate {
 
 ## Conventions, bounds, and Edition 2024 `use<..>`
 
-- **Naming & docs:** `as_` borrows cheaply, `to_` converts, `into_` consumes ownership (pair borrowed `cause(&self)` with consuming `into_cause(self)` when callers need both); drop `get_` and redundant type-name repetition when unique on the receiver, and keep distinguishing prefixes when a type holds two siblings; name conversion direction unambiguously from the caller's viewpoint; avoid cryptic local type aliases and colliding nested names. Doc comments state the **observable contract** (call-time vs poll-time work, failure caching, mutation side effects) — delete stale narration.
+- **Naming & zero explanatory comments:** `as_` borrows cheaply, `to_` converts, `into_` consumes ownership (pair borrowed `cause(&self)` with consuming `into_cause(self)` when callers need both); drop `get_` and redundant type-name repetition when unique on the receiver, and keep distinguishing prefixes when a type holds two siblings; name conversion direction unambiguously from the caller's viewpoint; avoid cryptic local type aliases and colliding nested names. Express call-time vs poll-time semantics, failure caching, and side effects in names, types, and tests — delete explanatory `//`, `///`, and `//!` comments outside the 3 allowed forms in [responsibility.md](responsibility.md#comment-hygiene).
 - **Bounds & standard traits:** put operation-only bounds on `impl`, not `struct` (bound `struct` only for `T::Item`, `Drop`, or closed domain markers like `ScopedPool<R: DbRole>`). Return `Option<&T>` / `Result<Option<&T>, E>` for read-only absence; derive/implement `Debug` on public non-sensitive types; mark evolving error/command enums `#[non_exhaustive]` while keeping closed outcome/state enums exhaustive; factor repetitive validated newtypes with a small macro taking a named predicate (never a `bool` flag).
 - **Sealing & precise capturing:** seal a trait only for a closed protocol invariant (prefer a `pub(crate)` enum when internal); pin critical `Send`/`Sync` or ABI layout with `const` assertions; use Edition 2024 `use<..>` when returning `impl Iterator` that excludes an unborrowed lifetime:
 

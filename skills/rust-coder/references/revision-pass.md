@@ -26,12 +26,12 @@ Leave every touched module structurally clean, internally honest, and calm to re
    - Keep parsing, validation, buffer/channel drops, and waker notifications outside locks; remove redundant lock-held work without weakening concurrency or custody guards (keep owned permits like `OwnedSemaphorePermit`, `CancellationToken`, and `DropGuard` attached to task lifetimes — acquire permits cleanly rather than deleting them).
    - Release owned data when its owner disappears (e.g., tie request payloads to the entity that deletes them rather than retaining them forever in an append-only history), avoid unnecessary happy-path allocations (such as repeated `String` clones for internal keys where a compact copyable ID fits, or O(N) recomputations inside read/snapshot paths when totals can be maintained directly), and move on last use.
 4. **Simplify mechanics & expose control flow:**
-   - Delete unused generality, glob re-exports (`pub use mod::*`), duplicate spellings, and comments that narrate code.
+   - Delete unused generality, glob re-exports (`pub use mod::*`), duplicate spellings, commented-out code, and every explanatory `//`, `///`, or `//!` comment outside the 3 allowed forms in [responsibility.md](responsibility.md#comment-hygiene) (product/operator `utoipa`/`clap`/config output, bare 1-line external-constraint pointer like an RFC/upstream issue without retelling, and `// SAFETY:` / `#[expect(..., reason = "...")]` / tool markers).
    - Replace hand-rolled loops, byte-by-byte folds, or opaque numeric priority encodings with direct arithmetic, `std`, or an explicit domain rule.
    - Lead with `let ... else` early exits, separate state mutation/counting from rendering and conditions, name intermediate pipeline stages before merging, and use plain `for` loops when juggling `Option`+`Result` or multiple effects.
 5. **Order top-down, name honestly, and give the page rhythm:**
    - Keep the crate root (`lib.rs`) as a clean index of private `mod`s and explicit named `pub use`.
-   - Open each module with its public contract above private mechanics, name by domain role (`C-CONV`/`C-GETTER`), put one blank line between items and between logical phases (*validate -> mutate -> publish*; `rustfmt` keeps blank lines you write), and add a brief one-line "why" comment **only** where a non-obvious external/contractual ordering invariant would otherwise look safe to reorder.
+   - Open each module with its public contract above private mechanics, name by domain role (`C-CONV`/`C-GETTER`), express ordering and invariants in names and types rather than prose comments, and put one blank line between items and between logical phases (*validate -> mutate -> publish*; `rustfmt` keeps blank lines you write).
 
 Earlier moves make later ones cheaper: collapsing split state or extracting a real owner often deletes awkward wrappers, renames, and walls of code at once.
 
