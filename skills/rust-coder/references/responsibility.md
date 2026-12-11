@@ -72,11 +72,9 @@ pub mod tariff {
 pub use tariff::*;
 ```
 
-Tasteful — crate doc first, private modules, explicit named re-exports, public API before private helpers (inline `mod` stands in for a submodule file):
+Tasteful — private modules, explicit named re-exports, public API before private helpers (inline `mod` stands in for a submodule file):
 
 ```rust
-//! Monthly subscription pricing.
-
 mod tariff {
     pub struct Tariff {
         monthly_cents: u64,
@@ -108,6 +106,6 @@ pub use tariff::Tariff;
 
 ## Comment hygiene
 
-Express invariants, units, ownership, and failure contracts in types, names, assertions, and tests. Reserve comments for three forms: (1) public/operator contracts (rustdoc `# Errors`/`# Panics`/`# Safety`, non-obvious semantics such as relation direction or call-time vs poll-time work, CLI help, OpenAPI), (2) one-line pointers to external constraints (RFC section, wire quirk, engine behavior), and (3) mechanical contracts (`// SAFETY:` and `#[expect(lint, reason = "...")]`). Delete commented-out code, tautological `///` walls, and narrating comments.
+Express invariants, units, ownership, and failure contracts in types, names, assertions, and tests (including tests pinning any deviation from `std` or a dependency), never in explanatory prose. Reserve comments strictly for three forms: (1) product/operator output (`utoipa`/OpenAPI, CLI `clap` help, operator config notes), (2) a bare one-line pointer to an external constraint (RFC section, provider limit, upstream issue) — named without retelling, and (3) mechanical contracts (`// SAFETY:` for `unsafe`, `#[expect(lint, reason = "...")]`, and tool markers). Delete commented-out code and all other `//`, `///`, and `//!` comments in touched code.
 
 Sources: [rust-analyzer Style — Order of Items](https://rust-analyzer.github.io/book/contributing/style.html), [Niko Matsakis on interprocedural conflicts](https://smallcultfollowing.com/babysteps/blog/2018/11/01/after-nll-interprocedural-conflicts/).

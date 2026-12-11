@@ -30,7 +30,7 @@ Perform an independent, read-only, two-axis falsification review of a fixed diff
 ## Axis 2 — Production Invariants & Deep-Seam Craft
 
 - Audit non-lintable production boundaries: auth precedence per mounted route contract, zero network I/O inside open transactions, `CommitUnknown` vs confirmed rollback, `Idempotency-Key` `422`/`409` without spurious cache eviction, cancel-safety and unwind cleanup across `.await`, unlock-before-wake, secret redaction across `Error::source()`, and zero residue when replacing old code.
-- **Mandatory seam question:** *who must now know step order, cancellation semantics, and recovery rules, and across how many callers does that knowledge repeat?* Flag pass-through wrappers failing the Deletion Test, duplicated sibling pipelines that can drift, flag bags (`Option`/`bool` matrices), leaked third-party error types, and dead plumbing (such as an unlistened `CancellationToken`).
+- **Mandatory seam question:** *who must now know step order, cancellation semantics, and recovery rules, and across how many callers does that knowledge repeat?* Flag pass-through wrappers failing the Deletion Test, duplicated sibling pipelines that can drift, flag bags (`Option`/`bool` matrices), leaked third-party error types, explanatory `//`/`///`/`//!` comments outside the 3 allowed forms, and dead plumbing (such as an unlistened `CancellationToken`).
 
 ## Output & Verdict
 
