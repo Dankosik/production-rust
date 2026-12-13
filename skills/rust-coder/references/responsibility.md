@@ -1,12 +1,10 @@
-# Module Responsibility, Crate Root, and Restraint
+# What belongs together?
 
-Open before adding a helper, wrapper, trait, parser, or module, or when deciding where a type or transition lives.
+Keep a helper, wrapper or public symbol when it serves a live caller, protects an invariant or separates dependencies. Check `std`, installed dependencies and workspace crates first. Remove unused tokens and mock-only traits.
 
-## Deletion Test, sub-owners, and traits
+## Which data changes together?
 
-Every public symbol, wrapper, trait, stored token, or helper earns its place through a **live caller**, an **invariant**, or a **dependency boundary**. Check `std` and existing crate dependencies (for example, `serde_json::Value::sort_all_objects()` or your HTTP stack's typed query extractor) before rolling custom utilities; drop unused `CancellationToken`s and mock-only traits.
-
-Keep independent fields directly accessible instead of routing everything through `&mut self` (here `Item` is the record and `Report::observe(&mut self, &Item)` accumulates into `report`):
+Borrow independent fields directly. Here `Item` and `Report::observe` belong to the surrounding module.
 
 ```rust
 struct Item;
@@ -35,14 +33,11 @@ impl Batch {
 }
 ```
 
-- Extract a sub-owner when a state cluster has its own transition rules, paired creation/cleanup (`Drop`), or projection built in multiple places; keep a free function or direct field access when a wrapper only renames two assignments.
-- Introduce a trait only to protect a dependency wall (for example, a narrow `Probe` trait in a `health` crate whose concrete adapters live in database/broker crates) or serve multiple/heterogeneous adapters; otherwise prefer `std` traits, concrete types, or a closure. Keep `Arc<Inner>` only for genuine shared handles across tasks/routers, not unshared `.0` wrappers.
+Extract an owner for related transitions, paired cleanup or a shared projection. Use a trait for a dependency boundary or multiple adapters. Otherwise consider a concrete type, standard trait or closure. Reserve `Arc<Inner>` for genuine shared handles.
 
-## Crate root as table of contents (`Correct-but-Flat` → `Tasteful`)
+## What does the crate export?
 
-Interleaving `pub mod` with glob re-exports hides the public surface, leaks helpers, and exposes duplicate paths; placing private mechanics above the public entry point forces cold readers past plumbing.
-
-Correct-but-Flat:
+This example assumes the rounded amount fits. The public module and glob expose two paths.
 
 ```rust
 pub mod tariff {
@@ -72,7 +67,7 @@ pub mod tariff {
 pub use tariff::*;
 ```
 
-Tasteful — private modules, explicit named re-exports, public API before private helpers (inline `mod` stands in for a submodule file):
+Keep the public contract first and expose one named path.
 
 ```rust
 mod tariff {
@@ -102,10 +97,10 @@ mod tariff {
 pub use tariff::Tariff;
 ```
 
-**Boundary:** keep an already-published module public if external callers import it by path; in a small single-file crate keep everything in `lib.rs` with public items first.
+Keep published import paths stable. A small crate may stay in one file.
 
 ## Comment hygiene
 
-Express invariants, units, ownership, and failure contracts in types, names, assertions, and tests (including tests pinning any deviation from `std` or a dependency), never in explanatory prose. Reserve comments strictly for three forms: (1) product/operator output (`utoipa`/OpenAPI, CLI `clap` help, operator config notes), (2) a bare one-line pointer to an external constraint (RFC section, provider limit, upstream issue) — named without retelling, and (3) mechanical contracts (`// SAFETY:` for `unsafe`, `#[expect(lint, reason = "...")]`, and tool markers). Delete commented-out code and all other `//`, `///`, and `//!` comments in touched code.
+Express invariants, units, ownership, and failure contracts in types, names, assertions, and tests (including tests pinning any deviation from `std` or a dependency). Reserve comments strictly for three forms: (1) user- or operator-facing output (`utoipa`/OpenAPI, CLI `clap` help, public crate rustdoc, operator config notes), (2) a one-line link to an external constraint (RFC section, provider limit, upstream issue) without restating the code, and (3) mechanical contracts (`// SAFETY:` for `unsafe`, `#[expect(lint, reason = "...")]`, and tool markers). Delete commented-out code and all other explanatory `//`, `///`, and `//!` comments in touched code.
 
 Sources: [rust-analyzer Style — Order of Items](https://rust-analyzer.github.io/book/contributing/style.html), [Niko Matsakis on interprocedural conflicts](https://smallcultfollowing.com/babysteps/blog/2018/11/01/after-nll-interprocedural-conflicts/).

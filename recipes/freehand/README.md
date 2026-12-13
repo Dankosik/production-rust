@@ -12,7 +12,7 @@ npx skills add Dankosik/production-rust
 
 # Or user-global for FreeHand
 mkdir -p ~/.freehand/skills
-cp -R production-rust/skills/rust-* ~/.freehand/skills/
+cp -R production-rust/skills/* ~/.freehand/skills/
 ```
 
 Verify discovery:
@@ -52,7 +52,7 @@ Register it in `~/.freehand/config.json`:
 
 How it works:
 
-- Discovers installed `rust-*` skills dynamically from `.agents/skills`, `.freehand/skills`, and `$FREEHAND_HOME/skills` (default `~/.freehand/skills`).
+- Discovers installed `production-rust` skills (`engineering-craft`, `rust-*`) dynamically from `.agents/skills`, `.freehand/skills`, and `$FREEHAND_HOME/skills` (default `~/.freehand/skills`).
 - Before the first `.rs` or `.sql` write in a session, blocks the command (exit `2`) only if the applicable `SKILL.md` / `references/*.md` files have not been read yet, printing the single batched `cat` command to load them.
 - Once read, stays silent for the rest of the session. Set `PRODUCTION_RUST_SKIP_PREFLIGHT=1` to bypass for a one-off command.
 

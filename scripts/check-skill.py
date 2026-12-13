@@ -115,9 +115,12 @@ def strip_fenced_code(lines: list[str]) -> list[tuple[int, str]]:
     return out
 
 
-def check_markdown_links(root: Path, md_path: Path, problems: list[Problem]) -> set[Path]:
+def check_markdown_links(
+    root: Path, md_path: Path, problems: list[Problem], *, contain_in: Path | None = None
+) -> set[Path]:
     linked_files: set[Path] = set()
     lines = md_path.read_text(encoding="utf-8").splitlines()
+    boundary = contain_in.resolve() if contain_in is not None else None
     for line_no, line in strip_fenced_code(lines):
         for match in MD_LINK_RE.finditer(line):
             raw = match.group(1).strip().split()[0].strip("<>")
@@ -130,6 +133,14 @@ def check_markdown_links(root: Path, md_path: Path, problems: list[Problem]) -> 
             if not resolved.exists():
                 problems.append(
                     Problem(rel(root, md_path), line_no, f"broken relative link: {raw}")
+                )
+            elif boundary is not None and not resolved.is_relative_to(boundary):
+                problems.append(
+                    Problem(
+                        rel(root, md_path),
+                        line_no,
+                        f"relative link escapes {rel(root, boundary)}/: {raw}",
+                    )
                 )
             else:
                 linked_files.add(resolved)
@@ -188,12 +199,12 @@ def check_skills(root: Path, problems: list[Problem]) -> None:
                 Problem(rel(root, skill_md), 1, f"SKILL.md body has {len(body_lines)} lines (> {MAX_BODY_LINES})")
             )
 
-        linked = check_markdown_links(root, skill_md, problems)
+        linked = check_markdown_links(root, skill_md, problems, contain_in=skills_dir)
 
         refs_dir = sdir / "references"
         if refs_dir.is_dir():
             for ref in sorted(refs_dir.glob("*.md")):
-                check_markdown_links(root, ref, problems)
+                check_markdown_links(root, ref, problems, contain_in=skills_dir)
                 if ref.resolve() not in linked:
                     problems.append(
                         Problem(

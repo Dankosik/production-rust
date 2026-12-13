@@ -1,36 +1,21 @@
 ---
 name: rust-testing
 description: >-
-  Write or audit Rust tests: minimal proving layers, Mutation Mental Test, falsifiable behavioral
-  assertions, paused Tokio time vs real I/O, and deterministic async synchronization.
+  Rust testing strategy and audit: minimal proving layer, Mutation Mental Test, compile_fail
+  doctests, paused Tokio time vs real I/O, deterministic sync, and zero tests on scripts/CI/infra.
 license: MIT OR Apache-2.0
 ---
 
 # Rust Testing
 
-Write tests that prove observable behavior at the narrowest honest seam and fail reliably whenever a guarded invariant breaks.
+Which plausible contract violation would break this test? Pick the narrowest layer where the distinction is observable. Keep the decisive input, event order, and an expected result derived independently of the implementation visible in the test body. A small local helper can hide transport wiring and return the real response. Respect role boundaries and file freezes.
 
-## Minimal Proving Layer
+- Verify pure logic directly by passing clocks, IDs, or seeds as parameters (no mock `Clock`/`Rng` traits); verify public contracts through the public API or client. Reserve inline `#[cfg(test)]` for private algorithms and unreachable internal ceilings.
+- Verify HTTP middleware, auth precedence, and extractors on a mounted `Router` via `tower::ServiceExt::oneshot`. Verify sockets, framing, and cancellation over local loopback (`127.0.0.1:0`).
+- Verify database RLS, constraints, transactions, and broker delivery against a real local engine or pooler. Never mock internal seams or drop shared external streams.
 
-Choose the cheapest layer that exercises the real risk without mocking the boundary under test:
+After a failure, check the state left for the next caller (follower departure and leader panic have different consequences in singleflight; rejected mutations must not evict warm cache entries). Never weaken assertions on RLS, DB constraints, money/overflow arithmetic, auth order, SSRF, rollback, or redaction. When uncertain, confirm that breaking the invariant turns the test red. Targeted `cargo mutants --package <pkg> --file <path>` complements phase checks.
 
-| Dependency / Risk | Proving Layer |
-| --- | --- |
-| Pure domain logic, codecs, state machines, arithmetic | Unit tests (`#[cfg(test)]` / `tests.rs`) passing `now: Instant`, IDs, or seeds directly — no mock `Clock`/`Rng` traits |
-| HTTP middleware, extractors, auth precedence, RFC 9457 errors | Mounted Axum `Router` driven via `tower::ServiceExt::oneshot` |
-| TCP/TLS framing, idle timeouts, stream cancellation | Local loopback (`127.0.0.1:0`) listener/client |
-| Database RLS, constraints, transactions, broker delivery | Real local engine (PostgreSQL / SQLite / pooler / broker) — never mock internal repositories |
-| External third-party HTTP wire protocols | Local HTTP stub (`wiremock` / loopback server) exercising the real client adapter |
+`tokio::time::pause()` advances only monotonic Tokio time. Auto-advance can exhaust a connection acquire timeout before real blocking I/O finishes. Wait for an observable event (`oneshot`, `watch`, `Barrier`, `Notify`), then test deadlines without wall-clock sleeps, and join test-owned tasks on exit.
 
-Keep production code free of test-only traits; move substantial test suites into sibling `tests.rs` or `tests/` files so production modules stay clean to read.
-
-## Falsifiability, Mutation Mental Test & Determinism
-
-- **Mutation Mental Test:** for every guarded branch, boundary condition, or error path, verify mentally (or with `cargo-mutants` on critical paths) that inverting or deleting the guard breaks at least one test — including proving that rejected mutations do not evict warm cache/state and that a panicking/aborted leader does not wedge waiting followers.
-- **Independent expected values & non-weakening:** derive expected outputs from the specification, never by mirroring production code. Never weaken assertions on auth precedence, tenant isolation, SSRF, money/overflow arithmetic, cancellation rollback, or secret redaction. Pin canonical key ordering with permutation tests and test invalid `Deserialize` / error-chain non-duplication negatively.
-- **Paused Tokio time vs wall-clock & real I/O:** `tokio::time::pause()` advances only monotonic `tokio::time::Instant` and auto-advances virtual timers (including DB pool `acquire_timeout` / connection pings) while real blocking I/O runs in wall-clock time. Keep real I/O setup (pool initialization, socket handshakes) outside virtual-time deadline assertions or avoid pool ping races (`test_before_acquire(false)` where appropriate), pass wall-clock timestamps explicitly instead of calling `SystemTime::now()` inside timed logic, synchronize on observable events (`oneshot`, `watch`, `Barrier`, `Notify` with permit-safe signaling) rather than `sleep`, and join all test-owned tasks on exit.
-- **Tests as living specifications:** hide repetitive transport wiring in a small local helper that returns the real response, and keep the discriminating input, event order, and independent expected outcome visible directly in the test body (no dozens of copy-pasted `Request::builder()` blocks and no opaque DSLs such as `fixture.rejects()` that hide what is being proved).
-
-## Done When
-
-- Every modified invariant is tested at its minimal honest proving layer, survives the Mutation Mental Test, and passes deterministically without sleeps, real network calls, or hash-order assumptions.
+Filtered test commands (`cargo test <filter>`, `cargo nextest run <filter>`) can exit `0` with zero executed tests — always check executed test names and non-zero counts. `cargo nextest` and `--tests`/`--lib` skip doctests; run `cargo test --doc -p <pkg>` explicitly for `compile_fail` boundaries. For utility scripts, CI workflows, infrastructure, and test helpers, use [native validators and live runs](../engineering-craft/SKILL.md#utility-scripts-and-verification) with zero unit tests.

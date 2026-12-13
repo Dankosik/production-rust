@@ -1,34 +1,21 @@
 ---
 name: rust-security
 description: >-
-  Harden Rust security boundaries: fail-closed positive allowlists, JWT profile separation (RFC 8725),
-  SSRF-safe outbound HTTP, bounded decompression/archives, and secret/PII redaction.
+  Rust security boundaries: fail-closed access control, JWT profile separation (RFC 8725),
+  SSRF-safe outbound HTTP, path/subprocess containment, bounded decompression, and redaction.
 license: MIT OR Apache-2.0
 ---
 
-# Rust Security Boundaries
+# Rust Security
 
-Encode trust boundaries in types and mechanical lints (`clippy.toml`) so unsafe shortcuts fail at compile time, and back every defensive boundary with a negative test.
+Trace who can obtain data or trigger an action across every trust boundary, including retries and failures. Missing, ambiguous, expired, or unparseable credentials, tenant scope, paths, or required configuration fail closed. Express eligibility with one exhaustive positive allowlist rather than a drifting denylist, and check authorization on the concrete object and action on every request.
 
-## Fail-Closed Identity, Allowlists & JWT Hygiene
+**Identity.** Bind each JWT class (user session, service-to-service, webhook, OIDC) to its own verification profile pinning allowed algorithms (never `none` or symmetric/asymmetric confusion), `typ`, `iss`, `aud`, clock skew, and JWKS freshness (RFC 8725 §§3.8–3.12). Never call `jsonwebtoken::dangerous::insecure_decode*` or bypass TLS certificate verification (`rustls::*::dangerous`) on trust paths. Prove with a negative test that a valid token from one profile fails another.
 
-- **Positive allowlists and fail-closed defaults:** on missing, ambiguous, expired, or unparseable credentials, tenant claims, or config secrets, reject immediately with zero silent fallback. Express eligibility with a single exhaustive positive allowlist rather than a denylist that drifts when new states or schemes appear.
-- **Separate JWT verification profiles (RFC 8725 §§3.8–3.12):** bind each token class (user session, service-to-service, webhook, OIDC bridge) to an explicit verification profile pinning allowed algorithms (never `none` or symmetric/asymmetric confusion), `typ`, `iss`, `aud`, clock skew, and JWKS freshness. Never call `jsonwebtoken::dangerous::insecure_decode*` on trust paths, and prove with a negative test that a valid token from profile A fails profile B.
-- **TLS verification:** never bypass certificate verification (`rustls::*::dangerous`) outside explicitly audited test fixtures.
+**Addresses and egress (SSRF).** Separate fixed trusted upstream clients from dynamic/user-supplied URL clients by type. Reject embedded userinfo, whitespace, control characters, fragments, and URLs that `cannot_be_a_base()`. After canonicalization (accounting for trailing dots on hostnames), allow only explicitly permitted schemes and addresses. Resolve DNS explicitly, validate every resolved IP — applying IPv4 policy to IPv4-mapped IPv6 (`::ffff:`) and rejecting deprecated IPv4-compatible, loopback, private, link-local, metadata, CGNAT, and translated ranges — connect directly to the validated IP, and re-validate every redirect hop.
 
-## Outbound Egress (SSRF) & Amplification Bounds
+**Filesystem and subprocesses.** When handling untrusted workspaces, archives, or user paths, canonicalize symlinks and verify containment inside the intended root before writing or extracting (rejecting `..`, absolute paths, symlinks/hardlinks, and device nodes). Invoke subprocesses via argument vectors (`Command::new` + `.arg`), never shell strings, keeping caller-controlled values out of option positions (`--`).
 
-- **Canonicalize before policy checks & split trusted vs untrusted clients by type:** use separate client types for fixed trusted upstreams and dynamic/user-supplied URLs. Before evaluating host/IP policy, canonicalize and unwrap inputs: require `https` and `!cannot_be_a_base()`, reject embedded userinfo, fragments, ASCII whitespace/control characters, and trailing-dot local/internal domains (`localhost`, `.local`, `.internal`), and check embedded IPv4 addresses via `Ipv6Addr::to_ipv4()` (covering both IPv4-mapped `::ffff:` and IPv4-compatible `::`) alongside translated/NAT64/6to4/Teredo prefixes. Resolve DNS explicitly, validate every resolved IP against loopback/private/link-local/metadata/CGNAT/multicast/broadcast/unspecified ranges, connect directly to the validated IP (preventing DNS rebinding), re-validate every redirect hop, and cap response bytes and timeouts.
-- **Bound decompression, archives, and decoding before allocating:** never call unbounded helpers (`zstd::decode_all`, `zstd::bulk::decompress`, `tar::Archive::unpack`, `lz4_flex::block::decompress_size_prepended`). Enforce explicit compressed/decompressed byte caps, zstd window-log limits, and entry counts; extract tar/zip entries manually while rejecting path traversal (`..`, absolute paths), symlinks/hardlinks/device nodes, and oversized entries. Prefer `flate2::read::MultiGzDecoder` over single-member `GzDecoder`.
-- **Bound queues and post-cancel work:** cap request body sizes, queue depths, nesting depth, and concurrent work before allocating.
+**Failure, amplification, and redaction.** Bound input bytes, nesting depth, decompressed size (never `zstd::decode_all`, `zstd::bulk::decompress`, `tar::Archive::unpack`, or `lz4_flex::block::decompress_size_prepended`; prefer `flate2::read::MultiGzDecoder`), worker count, and post-cancel work before spending resources. Never `#[derive(Debug)]` on types holding secrets or PII. Inspect the entire error chain to logs, responses, and panic hooks: a safe outer message can still leak untrusted input via a parser's `Display` or `Error::source()`.
 
-## Secret & PII Redaction Across Every Output
-
-- **Never `#[derive(Debug)]` on types holding secrets or PII:** wrap credentials, tokens, API keys, and sensitive fields in redacted newtypes (or discard raw secrets at decode time when only a hash/fingerprint is needed, and zeroize long-lived key material on drop where appropriate).
-- **Scrub `Error::source()`, parser errors, and panic hooks:** ensure `Display`, structured logs, HTTP `Problem` responses, and production panic hooks never emit raw payloads, SQL parameters, auth headers, tokens, or PII — and do not log raw parser `Display` (`serde_json::Error`, etc.) when it can reflect untrusted input.
-- **Prove every defense negatively:** every auth check, JWT profile boundary, SSRF blocklist (IPv4, IPv6, embedded IPv4, redirect), decompression cap, and redaction rule requires a negative test asserting rejection or `<redacted>` output.
-
-## Done When
-
-- Every trust boundary fails closed via positive allowlists, separates trusted vs untrusted egress with canonicalized SSRF validation, bounds decoded/decompressed bytes before allocation, and redacts secrets/PII across `Debug`, `Display`, `Error::source()`, logs, and responses.
-- Every defensive invariant has a passing negative test that fails if the guard is weakened or removed.
+Back every trust boundary with a negative test, verify non-zero executed test counts explicitly, run `cargo test --doc` for `compile_fail` boundaries, and remember that lint bans alone do not prove data safety.

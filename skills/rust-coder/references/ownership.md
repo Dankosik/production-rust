@@ -1,12 +1,10 @@
-# Ownership, Lifetimes, and Lock Boundaries
+# Ownership and resource lifetime
 
-Open when deciding between owned vs borrowed parameters, removing redundant `clone`/`Arc`, transferring permit custody to spawned tasks, resolving borrow conflicts, or swapping state under locks. For explicit completion + unwind `DropGuard` + unlock-before-wake, see [cancel-and-leases.md](../../rust-tokio/references/cancel-and-leases.md).
+Borrow for inspection and move on last use. Keep owned data for stored or spawned work. A clone is justified when two owners still need the value. Preserve a settled API if changing it would save only a cheap clone.
 
-## Match ownership to work lifetime (`Correct-but-Flat` → `Tasteful`)
+## Who releases the slot?
 
-Two questions settle every `clone`, `Arc`, and owned parameter: **is this the last use?** and **can the consumer outlive this scope?** Move on last use, borrow read-only views (`&str`, `Option<&str>`, `&[T]`) when a function does not store the input, and move an owned guard/permit directly into the task that releases it instead of wrapping it in `Arc` or hand-counting across exits.
-
-Correct-but-Flat — clones on last use, takes `Option<String>` just to read it, and tracks an in-flight slot manually across a spawned job:
+The first task updates its counter only on normal completion. The tag also copies the key after its last use.
 
 ```rust
 use std::sync::Arc;
@@ -44,7 +42,7 @@ fn spawn_work(exec: &impl Executor, in_flight: &Arc<AtomicUsize>, bytes: Vec<u8>
 }
 ```
 
-Tasteful — borrows read-only input, moves on last use, and moves an owned RAII permit into the worker (so early exit or panic still releases):
+The second task owns a permit before scheduling. Dropping the task releases it even before the first poll. A separate label still needs its own string.
 
 ```rust
 use std::sync::Arc;
@@ -86,10 +84,14 @@ fn spawn_work(exec: &impl Executor, in_flight: &Arc<AtomicUsize>, bytes: Vec<u8>
 }
 ```
 
-## Borrows, locks, and boundaries
+## Shared work
 
-- **Split-field borrows & hit-heavy maps:** prefer `&mut self` (or one `Mutex<Inner>`) over split locks; destructure disjoint fields (`let Self { totals, jobs } = self;`) instead of cloning keys to appease the borrow checker; check `get_mut` before cloning on hit-heavy updates; stream read-only views with `impl Iterator<Item = &T>`.
-- **Prepare-then-commit outside locks:** prepare fallible work before locking, use `mem::take`/`mem::replace` only when the replacement state stays valid on every exit, drop freed collections and fire wakers only after unlocking.
-- **Path generality & restraint:** accept `impl AsRef<Path>` on public boundaries with multiple caller types (delegating to a concrete `&Path` inner helper); keep concrete `&Path` internally. Keep owned handles (`String`, `Arc`) on stored state or `'static` spawns, do not churn a settled API to save one cheap clone, and provide an explicit async `close` alongside `Drop` when teardown can suspend or fail.
+When can the next operation start? Keep the permit with the work until then. Prefer one owner. A result awaiting publication may need to carry the permit back. Share a permit only when independent parts of one operation can each finish last. See [execution lifetime](../../rust-tokio/references/execution-lifetime.md).
+
+Use `DropGuard` when completion and abandonment differ. Offer explicit async close when teardown can fail or suspend. See [cancellation and leases](../../rust-tokio/references/cancel-and-leases.md).
+
+Borrow disjoint fields directly under `&mut self` or one coherent lock. On frequent hits try `get_mut` before copying a key. Expose read-only streams by reference. Prepare fallible work outside locks. Use `take` or `replace` only when the replacement stays valid on every exit. Drop retired buffers and wake waiters after unlocking.
+
+Use `impl AsRef<Path>` at boundaries with multiple caller types and a concrete `&Path` inside.
 
 Sources: [Jon Gjengset, *Rust for Rustaceans* (Ch. 3)](https://nostarch.com/rust-rustaceans), [Mara Bos, *Rust Atomics and Locks* (Ch. 1)](https://marabos.nl/atomics/), [Oxide RFD 400](https://rfd.shared.oxide.computer/rfd/400).

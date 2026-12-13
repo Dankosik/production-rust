@@ -1,42 +1,33 @@
 ---
 name: rust-review
 description: >-
-  Run an independent two-axis falsification review on a Rust PR, diff, crate, or module:
-  Axis 1 spec and test falsifiability (Mutation Mental Test); Axis 2 deep-seam invariants and readability.
+  Independent two-axis falsification review of a Rust PR, diff, crate, or module: Axis 1 spec and
+  test falsifiability (Mutation Mental Test); Axis 2 invariants, Deletion Test, and deep seams.
 license: MIT OR Apache-2.0
 ---
 
 # Rust Falsification Review
 
-Perform an independent, read-only, two-axis falsification review of a fixed diff, PR, or standalone Rust module. Do not edit source files during review.
-
-## Required Reference (Read Before Auditing)
-
-| When reviewing… | Read before auditing |
-| --- | --- |
-| Any Rust PR, diff, crate, or standalone module | [rust-audit.md](references/rust-audit.md) |
+Perform an independent, read-only, two-axis falsification review of a fixed diff, design, or standalone Rust module against [rust-coder](../rust-coder/SKILL.md) and [engineering-craft](../engineering-craft/SKILL.md). Load [rust-audit.md](references/rust-audit.md) on every Rust diff or standalone audit. Do not edit files during review.
 
 ## Independence Rules
 
-1. **Fresh read-only context:** when dispatching a review subagent, start it with a **fresh context window** containing only the fixed diff/module, file paths, original goal, and raw verification receipts — never the author's self-review or chain-of-thought.
-2. **Keep the two axes unmerged:** report `## Axis 1` and `## Axis 2` separately without collapsing or re-ranking them into one blended score.
-3. **Refutation bar:** every finding must be falsifiable — grounded in a reachable failure trace, surviving mutant, or concrete structural seam violation. Treat `PASS` (zero blocking findings) as a high-value outcome; never invent cosmetic nits to look thorough.
+1. **Fresh read-only context:** give the reviewer only the fixed diff or module, file paths, original goal/contract, and raw verification receipts — never the author's rationale or self-review.
+2. **Unmerged axes:** publish `## Axis 1` and `## Axis 2` separately without collapsing or re-ranking across them.
+3. **Refutation bar:** reproduce every finding in code (`red`) before editing and verify the fix against the Deletion Test; refute false positives with direct code evidence. Treat `PASS` (zero blocking findings) as a complete, high-value outcome.
 
-## Axis 1 — Spec & Test Falsifiability
+## Axis 1 — Spec and Test Falsifiability
 
-- Check for missed requirements, scope drift, silent error swallowing (`let _ =`, unhandled `.ok()`), and broken `Producer ↔ Pipeline ↔ Consumer` parity across types, routes, schemas, and metrics.
-- Apply the **Mutation Mental Test:** if inverting or deleting a guarded branch, boundary check, or error mapping leaves the test suite green, flag the missing or weak proof. Flag tests that mirror production formulas, mock the boundary under test, depend on wall-clock sleeps, or weaken security assertions.
+- Missed requirements, scope drift, silent error swallowing (`let _ =`, discarded `Result`), or broken `Producer <-> Pipeline <-> Consumer` parity across types, routes, schemas, and metrics.
+- **Mutation Mental Test:** inverting or deleting each guarded branch must break a test. Require independent expected values, no mocking of the tested boundary, no wall-clock sleeps, and no weakened security or isolation assertions.
 
-## Axis 2 — Production Invariants & Deep-Seam Craft
+## Axis 2 — Production Invariants and Seam Depth
 
-- Audit non-lintable production boundaries: auth precedence per mounted route contract, zero network I/O inside open transactions, `CommitUnknown` vs confirmed rollback, `Idempotency-Key` `422`/`409` without spurious cache eviction, cancel-safety and unwind cleanup across `.await`, unlock-before-wake, secret redaction across `Error::source()`, and zero residue when replacing old code.
-- **Mandatory seam question:** *who must now know step order, cancellation semantics, and recovery rules, and across how many callers does that knowledge repeat?* Flag pass-through wrappers failing the Deletion Test, duplicated sibling pipelines that can drift, flag bags (`Option`/`bool` matrices), leaked third-party error types, explanatory `//`/`///`/`//!` comments outside the 3 allowed forms, and dead plumbing (such as an unlistened `CancellationToken`).
+1. Check non-lintable stack boundaries: auth precedence per mounted route contract (`401` ahead of `400`/`422` and `404`/`405` where contracted), zero external I/O inside open transactions, `CommitUnknown` reconciliation, `Idempotency-Key` `422`/`409` without spurious cache eviction, cancel-safety and unwind cleanup across `.await`, unlock-before-wake, secret redaction across `Error::source()`, and zero residue when replacing old code.
+2. **Mandatory Axis 2 question:** *who now has to know step order, cancellation, and recovery, and across how many callers is that knowledge duplicated?* Flag `Middle Man` (Deletion Test), `Divergent Change`, `Shotgun Surgery`, duplicate owners, drifting denylists, explanatory `//`/`///`/`//!` comments outside [Comment hygiene](../rust-coder/references/responsibility.md#comment-hygiene), and speculative boilerplate. Block as Deletion Test violations ([engineering-craft](../engineering-craft/SKILL.md#utility-scripts-and-verification)) any scripts-on-scripts wrappers, tests-on-tests, unit/grep/mock tests on utility scripts, CI, infrastructure, or test helpers, and DI hooks/mocks added solely for them.
 
-## Output & Verdict
+## Verdict
 
-- List only concrete **`Blocking`** findings, each with:
-  1. `file:line`
-  2. Reachable failure scenario, surviving mutant, or duplicated invariant
-  3. Minimal compilable fix
-- Omit style trivia owned by `rustfmt` / `clippy`.
-- End with exactly one verdict: **`PASS`** (0 blocking findings) or **`FAIL`** (`>= 1` blocking findings). Mark any unrun verification explicitly as `unverified`.
+- **`Blocking`:** `<file>:<line>` + reachable counterexample (or two independently edited copies of one rule) + minimal compilable fix. Omit cosmetic preferences owned by `rustfmt` / `clippy`.
+- **`Advisory`:** non-blocking improvements kept separate from blockers.
+- End with exactly one verdict: **`PASS`** (`0` Blocking findings and sufficient evidence), **`FAIL`** (`>= 1` anchored Blocking finding), or **`NEEDS_PARENT`** (missing spec, policy, or authority — name the decision owner). Mark unrun checks `pending CI`.
