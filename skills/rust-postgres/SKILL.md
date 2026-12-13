@@ -1,38 +1,27 @@
 ---
 name: rust-postgres
 description: >-
-  Write or audit Rust PostgreSQL/SQLx code and SQL migrations: zero I/O in open transactions,
-  Type-State RLS scopes, CommitUnknown recovery, PgBouncer/Odyssey pooling, and two-step migrations.
+  Rust PostgreSQL and SQLx boundaries: zero-downtime migrations, Type-State RLS scopes,
+  PgBouncer/Odyssey transaction pooling, zero I/O in transactions, and CommitUnknown recovery.
 license: MIT OR Apache-2.0
 ---
 
-# Rust PostgreSQL & SQL Boundaries
+# Rust PostgreSQL
 
-Protect database correctness, tenant isolation, connection pools, and zero-downtime migrations using types, transaction boundaries, and safe DDL choreography.
+For any migration — including generated DDL — open [migrations.md](references/migrations.md) first. Update offline query metadata (`.sqlx/`) whenever schema or `sqlx::query*!` macros change. For every data-access change, establish who owns the checked-out connection and who can determine the write outcome after a disconnect.
 
-## Connection Pools, Type-State Scopes & Transaction Pooling
+## Who owns the connection?
 
-- **Encode tenant and privilege scope in types:** wrap raw pool/transaction handles behind scoped Type-State wrappers (`TenantTx`, `ReadOnlyTx`, `SystemTx`) so handlers cannot execute queries without establishing isolation at compile time.
-- **Transaction pooling safety (PgBouncer / Odyssey):** under `TRANSACTION` pooling mode, keep every session setting and RLS variable strictly transaction-local (`SELECT set_config('app.tenant_id', $1, true)` inside an explicit transaction — never session-level `SET`). Run migration runners over a direct or session-affine DSN because they hold session-level `pg_advisory_lock`.
-- **Zero external I/O or lock queuing inside a checked-out connection:** never make HTTP/gRPC calls, publish to remote brokers synchronously, or hold a scarce pool slot waiting behind a serialized lock/write-gate when you can queue before `acquire`. Prepare inputs before `BEGIN`, write atomically (using a transactional outbox for downstream events), and run external I/O only after `COMMIT`.
+Encode tenant and privilege scopes in Type-State pool/transaction wrappers (`TenantTx`, `ReadOnlyTx`, `SystemTx`) so handlers cannot query without establishing isolation at compile time. Retain pool lifecycle handles until shutdown and drain background tasks within the shutdown budget.
 
-## Separating `CommitFailed`, `CommitUnknown` & Cancelled Commits
+Under `TRANSACTION` pooling (PgBouncer / Odyssey), set RLS and session parameters strictly transaction-locally (`SELECT set_config('app.tenant_id', $1, true)` inside an explicit transaction — never session-level `SET`, because another tenant can reuse the same backend connection). Queue behind serialized locks before acquiring a pool connection whenever possible. Never perform external network I/O while a connection is checked out or a transaction is open.
 
-Distinguish three failure states on every mutating transaction:
+## When is a retry safe?
 
-1. **Confirmed rollback (`CommitFailed`):** pre-commit error or explicit DB rejection (`CHECK`, unique violation, serialization `40001`, deadlock `40P01`). Route transient serialization/deadlock errors to a bounded caller retry policy.
-2. **Uncertain server outcome (`CommitUnknown`):** `tx.commit().await` fails with an I/O disconnect, timeout, or ambiguous SQLSTATE (`57014` query_canceled, `40003` statement_completion_unknown).
-3. **Caller-dropped commit future:** `select!`, a timeout, or client disconnect drops `tx.commit().await` without returning `Err` — log the abandoned commit as unknown and never assume rollback.
+For retryable writes, record the operation key (`Idempotency-Key` or deterministic command ID) before starting the transaction, and commit the domain mutation and replay record atomically. Validate inputs, replay state, and preconditions before invalidating caches; install any write fence immediately before `COMMIT` under an owner that can resolve the outcome even if the caller disappears.
 
-Record an `Idempotency-Key` or deterministic operation ID **before** starting the transaction so retries after `CommitUnknown` or cancellation reconcile cleanly via idempotent insert or read-back.
+- **`CommitFailed` (confirmed rollback):** pre-commit error or explicit DB rejection (`CHECK`, unique violation, serialization `40001`, deadlock `40P01`). Let the caller decide bounded retries within the overall deadline.
+- **`CommitUnknown` (uncertain server outcome):** `tx.commit().await` fails with an I/O error, timeout, or ambiguous SQLSTATE (`57014` query_canceled, `40003` statement_completion_unknown). Reconcile against the source of truth by operation ID before retrying — never trigger a duplicate effect.
+- **Cancelled commit future:** dropping `tx.commit().await` inside `select!`, timeout, or client disconnect yields no `Err`; treat and log the outcome as unknown, never as a confirmed rollback.
 
-## Zero-Downtime Migrations & Tenant Security
-
-- **Two-step constraints under `lock_timeout`:** add `CHECK`, foreign-key, and `NOT NULL` constraints (PostgreSQL 18 supports `NOT NULL NOT VALID`) in two steps under a bounded `lock_timeout`: `ADD ... NOT VALID` first, then `VALIDATE CONSTRAINT` in a separate transaction/migration.
-- **Concurrent index hazards:** run `CREATE INDEX CONCURRENTLY` and `DROP INDEX CONCURRENTLY IF EXISTS` outside a transaction block (place any runner directive such as `-- no-transaction` at byte 0, line 1 with no BOM or leading comments). A failed `CREATE INDEX CONCURRENTLY` leaves an `INVALID` index (`pg_index.indisvalid = false`) that blocks subsequent non-transactional migrations until explicitly dropped with `DROP INDEX CONCURRENTLY`.
-- **Row-Level Security & views:** end every multi-tenant table definition with both `ENABLE ROW LEVEL SECURITY` and `FORCE ROW LEVEL SECURITY`. Define tenant views with `WITH (security_invoker = true)` (PostgreSQL 15+); avoid materialized views for tenant-scoped data; put explicit `LIMIT`/`FETCH FIRST` on `SECURITY DEFINER RETURNS SETOF` functions; protect append-only audit/ledger tables with `REVOKE UPDATE, DELETE, TRUNCATE`.
-
-## Done When
-
-- Zero network I/O or unnecessary lock waits occur inside open transactions or checked-out pool connections, and `CommitUnknown` / cancellation paths reconcile idempotently.
-- Tenant isolation (`FORCE RLS` + transaction-local `set_config(..., true)`) is proven against a real local PostgreSQL instance, and migrations avoid long blocking locks.
+Do not decide retryability from an opaque HTTP `503` that conflates transient refusal with `CommitUnknown`. Verify migrations, offline query metadata, and RLS/transaction isolation against a real local PostgreSQL engine (and transaction pooler where deployed); mark unrun suites `pending CI`.

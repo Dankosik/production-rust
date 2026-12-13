@@ -20,15 +20,13 @@ from pathlib import Path
 FREEHAND_HOME = Path(os.environ.get("FREEHAND_HOME") or (Path.home() / ".freehand"))
 STATE_DIR = FREEHAND_HOME / "hook-state"
 STATE_TTL_SECS = 14 * 86400
-DEFERRED_REFS = frozenset({
-    "api-architect.md",
-    "api-critic.md",
-    "mech-critic.md",
-    "mutation-triage.md",
-    "whitebox-test-author.md",
-    "design-synthesizer.md",
-    "post-green-audit.md",
-    "revision-pass.md",
+RUST_CODER_PRE_EDIT_REFS = frozenset({
+    "api-and-traits.md",
+    "deep-seams.md",
+    "error-chains.md",
+    "ownership.md",
+    "representation.md",
+    "responsibility.md",
 })
 
 HEREDOC_START_RE = re.compile(r"<<-?\s*['\"]?([A-Za-z_][A-Za-z0-9_]*)['\"]?")
@@ -195,7 +193,7 @@ def required_files_for_edit(
             refs_dir = skill_dir / "references"
             if refs_dir.is_dir():
                 for ref in sorted(refs_dir.glob("*.md")):
-                    if ref.name in DEFERRED_REFS:
+                    if skill == "rust-coder" and ref.name not in RUST_CODER_PRE_EDIT_REFS:
                         continue
                     ref_key = f"{skill}/references/{ref.name}"
                     if ref_key not in seen_keys:
@@ -204,6 +202,7 @@ def required_files_for_edit(
 
     if "rs" in exts:
         add_skill("rust-coder", include_refs=True)
+        add_skill("engineering-craft")
 
         uses_tokio = "tokio" in command
         if not uses_tokio:
@@ -223,7 +222,7 @@ def required_files_for_edit(
             add_skill("rust-testing")
 
     if "sql" in exts:
-        add_skill("rust-postgres")
+        add_skill("rust-postgres", include_refs=True)
 
     return required
 

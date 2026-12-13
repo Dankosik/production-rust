@@ -1,7 +1,7 @@
 {
   "name": "production-rust",
-  "version": "1.0.0",
-  "description": "Production Rust systems & backend engineering skills (Edition 2024): deep modules, honest types, cancel-safe Tokio, safe HTTP/PostgreSQL/security boundaries, falsifiable testing & review, plus drop-in async-safe clippy/rustfmt configs.",
+  "version": "1.1.0",
+  "description": "Production Rust systems & backend engineering skills (Edition 2024): deep modules, Deletion Test, honest types, dependency craft, cancel-safe Tokio, safe HTTP/PostgreSQL/security boundaries, falsifiable testing & review, plus drop-in async-safe clippy/rustfmt configs.",
   "license": "MIT OR Apache-2.0",
   "author": {
     "name": "Dankosik",

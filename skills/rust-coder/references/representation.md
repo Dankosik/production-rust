@@ -1,12 +1,10 @@
-# Honest Representation, Bounded Decoding, and Call-Site Clarity
+# Types at the boundary
 
-Open when defining validated configs, bounded decoders/deserializers, domain newtypes, state enums, diff/composite structs, or function/macro flags.
+Parse untrusted data into values the rest of the module can rely on. Validate before copying, bind limits to the state they govern and use the exact checked result for changes to ledgers, quotas, capacities and deadlines. Keep maintenance such as eviction invisible to callers.
 
-## Carry proven types; eliminate swappable tuples and `bool` modes (`Correct-but-Flat` → `Tasteful`)
+## What can a caller get wrong?
 
-Both versions pass `clippy::pedantic`, but `pub` fields with `validate(&self)` allow unvalidated construction and post-check mutation; same-type tuples (`(u64, u64)`, `(String, String)`) force readers to guess slot order; and `bool` selectors (including macro flags) hide which rule a call chose.
-
-Correct-but-Flat — public fields with `validate(&self)`, tuple key alias, `(T, T)` diff, and magic `bool`:
+A mutable config can change after validation. The tuple key, change pair and boolean call also require remembering argument order.
 
 ```rust
 use std::time::Duration;
@@ -38,7 +36,7 @@ fn check_code(raw: &str, allow_dot: bool) -> bool {
 }
 ```
 
-Tasteful — private fields behind a fallible constructor flowing onward, named composite key, named `before`/`after` record, and self-documenting mode:
+A constructor establishes the relationship between the fields. Names preserve the roles at the call site.
 
 ```rust
 use std::num::NonZeroUsize;
@@ -114,12 +112,10 @@ fn is_valid_code(raw: &str, grammar: CodeGrammar) -> bool {
 }
 ```
 
-## Entry-point invariants, bounded decoding, and restraint
+## Where validation belongs
 
-- **Bound and reject *before* allocating:** when deserializing untrusted collections with a configured cap, enforce the cap incrementally during decode (e.g. via `DeserializeSeed` / bounded `SeqAccess`) so an oversized payload fails on the first excess element without allocating the entire vector. Keep the wire schema readable — delegate per-element decoding to concise derived structs rather than hand-rolling giant visitors.
-- **Strict wire semantics (`omitted != null`, object-only shapes):** pair `TryFrom<Raw>` with `#[serde(try_from = "Raw")]` and `#[serde(deny_unknown_fields)]`; where omitting an optional field differs from sending explicit `null`, reject explicit `null` rather than letting plain `Option<T>` swallow it; where a JSON object is contracted (including internally tagged enums), verify an object shape rather than accepting array encodings. Enforce the same constructors in DB decoders and never discard the constructed type after checking.
-- **State-local variants & allowlists:** put state-specific fields inside their enum variant only when states are mutually exclusive; prefer one exhaustive positive allowlist (`is_payable`) over drifting denylists; manually redact secrets/PII in `Debug`.
-- **Checked domain math & invisible maintenance:** use `checked_*` on ledgers, quotas, capacities, and deadlines, committing the exact validated result rather than recomputing; keep sweeps and cache eviction observationally invisible.
-- **Boundary:** keep `pub` fields on passive DTOs or large input parameter structs validated at construction (binding the validated form inside the owning state); keep ordinary `Option<T>`, immediately destructured pairs (`split_once`), and stored data `bool`s plain; when two modes are always literal and run distinct logic, split into two functions (`is_plain_code`, `is_dotted_code`) instead of an enum; drop redundant aliases/types that prevent no caller mistake, and omit `Default` when no neutral state exists.
+Apply the same construction rules to wire input and database reads. Bound collections incrementally during decoding, rejecting the first excess element. Use derived element decoders where possible. Reject unknown fields and non-object inputs where required. Preserve the difference between omission and explicit null. Keep sensitive data out of `Debug`.
+
+Keep invariant-bearing values private with getters. Passive input records may expose fields until conversion. Name tuple keys, swappable pairs, mode arguments and ambiguous absence. Prefer distinct operations for fixed modes. Keep simple options, immediate destructuring and stored booleans plain. Use positive exhaustive allowlists and store state-specific fields in their variants. Give deterministic results with `BTreeMap` or sorted vectors, never `IndexMap`. Only offer `Default` for a neutral state.
 
 Sources: [Alexis King, *Parse, Don't Validate*](https://lexi-lambda.github.io/blog/2019/11/05/parse-don-t-validate/), [Rust API Guidelines (`C-CUSTOM-TYPE`)](https://rust-lang.github.io/api-guidelines/type-safety.html#arguments-convey-meaning-through-types-not-bool-or-option-c-custom-type), [Serde `#[serde(try_from)]`](https://serde.rs/container-attrs.html#serdetry_from--fromtype).

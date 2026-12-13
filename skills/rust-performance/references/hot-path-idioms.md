@@ -1,10 +1,10 @@
-# Hot-Path Idioms Without Premature Complexity
+# Hot-path idioms without premature complexity
 
-Use this reference when reviewing or optimizing allocation-heavy paths, generic entry points, large error variants, or buffered I/O.
+Consult the section that matches a measured cost. Choose the simplest form that meets it.
 
 ## Outlining generic entry points and zero-alloc lookups
 
-Delegate large generic entry points (`impl AsRef<Path>`, `impl Into<T>`) immediately to a non-generic inner function when instantiated across many distinct types to curb monomorphization bloat, and update hit-heavy borrowed keys via `get_mut` before cloning for `insert` (on owned keys or miss-heavy workloads, `entry(key)` performs a single lookup):
+A concrete inner function may reduce code size when a large generic entry point is instantiated for many types. Check the binary before adding the seam. For frequent hits with borrowed keys, `get_mut` saves a key allocation. On a miss it adds a lookup. Compare `entry(key)` when keys are owned or misses dominate.
 
 ```rust
 use std::collections::BTreeMap;
@@ -29,7 +29,7 @@ fn count_extension_inner(counts: &mut BTreeMap<String, usize>, path: &Path) {
 
 ## Boxing cold variants, streaming formatters, and explicit flushes
 
-Box rare large `enum`/`Result::Err` variants or sub-futures (`Box::pin`) when variant skew inflates hot `Result` frames, and prefer `fmt::from_fn` or slice iterators (`chunks_exact`, `windows`, `chunk_by`) over temporary `Vec<String>` buffers:
+Boxing a rare large variant can reduce hot frame size at the cost of allocation and indirection. Check layout and frequency before changing representation. For output consumed once, `fmt::from_fn` can stream items without building a `Vec<String>`.
 
 ```rust
 use std::fmt;

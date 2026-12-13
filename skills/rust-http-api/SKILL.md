@@ -1,33 +1,31 @@
 ---
 name: rust-http-api
 description: >-
-  Build or audit Rust HTTP/Axum APIs: outer Router::layer auth precedence (401 before 404/405/400/422),
-  typed FromRequestParts extractors, body limits, SSE permit custody, Idempotency-Key, and RFC 9457.
+  Rust HTTP and Axum contracts: auth-before-decode extractor precedence, outer Router::layer,
+  RFC 9457 errors, body limits, Idempotency-Key, conditional requests, SSE/streaming, and OpenAPI.
 license: MIT OR Apache-2.0
 ---
 
-# Rust HTTP & API Contracts
+# Rust HTTP API
 
-Design HTTP and Axum boundaries so authentication, body/admission limits, error shapes, idempotency, and OpenAPI schemas hold structurally rather than by handler convention.
+## What response does the client see?
 
-## Authentication, Outer Layer & Extractor Precedence
+For protected routes, place a typed proven principal (`VerifiedPrincipal` or a private `FromRequestParts` extractor with narrow trusted construction) as the **first (leftmost)** handler argument ahead of `Path`, `Query`, `Header`, and body (`Json`/`Form`) extractors. `Extension<T>` alone neither proves authentication nor prevents middleware drift from turning into a `500`.
 
-- **Single auth owner and `401` precedence:** protected handlers take a typed proven principal (`VerifiedPrincipal` or a private `FromRequestParts` extractor with narrow trusted construction) **first (leftmost)** ahead of `Path`, `Query`, `Header`, and body (`Json`/`Form`) extractors — never raw `Extension<T>` (which silently returns `500` or panics on middleware drift and lets arbitrary layers forge a domain type).
-- **Respect Axum `Router::layer` vs `Router::route_layer` semantics:** `Router::route_layer` runs *only* on matched routes; when unauthenticated requests to unknown paths and disallowed methods must also fail with `401 Unauthorized` + `WWW-Authenticate: Bearer` before `404`/`405`/`400`/`422`, mount auth as an outer `Router::layer` wrapping fallbacks (preserving RFC 6750 `400 invalid_request` on syntactically malformed `Authorization` headers and explicit protocol exceptions such as OAuth2 token endpoints under RFC 6749 §5.2). Prove rejection precedence and fallbacks with mounted router tests.
-- **Distinguish `403` vs concealing `404`:** return `403 Forbidden` when identity is valid and resource existence is non-secret, and `404 Not Found` when concealing cross-tenant or unauthorized resource existence.
+Verify failure precedence on the mounted `Router`. An unauthenticated request with a malformed body must return `401` with `WWW-Authenticate: Bearer` ahead of `400`/`422`, while preserving RFC 6750 `400 invalid_request` for syntactically malformed `Authorization` headers and documented protocol exceptions (such as OAuth2 client-authenticated token endpoints under RFC 6749 §5.2). When auth protects unknown paths and disallowed methods, verify `401` ahead of `404`/`405`: `Router::route_layer` skips unmatched routes, so wrap fallbacks with an outer `Router::layer`. Distinguish `403 Forbidden` from concealing `404 Not Found`.
 
-## Body Limits, Admission Custody & Streaming/SSE
+Normalize all `4xx`/`5xx` application and framework rejections (`Path`, `Query`, `Json`, fallbacks) into sanitized RFC 9457 `application/problem+json` with stable error codes and zero raw internal errors, SQL, stack traces, or secrets (preserving `Allow` on `405`).
 
-- **Align transport body limits with domain budgets:** coordinate `DefaultBodyLimit` / bounded body readers with configured payload limits (leaving headroom for JSON framing and escaping) so valid large payloads (e.g., `> 2 MiB`) are not rejected with false `413` while oversized wire bodies still fail `413` before allocation.
-- **Separate permit lifetimes:** acquire request concurrency permits before buffering or downstream I/O, and tie each permit to the exact lifetime it bounds. On SSE/streaming responses, give the response body a `CancellationToken` `DropGuard` so client disconnect cancels promptly while the deadline-bounded producer task owns the backend bulkhead permit; attach poll-independent wall-clock reclamation to streaming downloads holding downstream connections or cursors. Once response headers flush, report errors via stream termination or a protocol error event — never overwrite the status code.
+## What survives a retry?
 
-## Idempotency, Conditional Requests & RFC 9457
+Re-check current permissions on idempotent replays too. For `Idempotency-Key` writes, annotate request DTOs with `#[serde(deny_unknown_fields)]`, bind the key to `(tenant, caller, method, route, canonical body, preconditions)`, return `422` on mismatch (without mutating state or evicting warm caches) and `409` on an in-flight duplicate, and cache only terminal outcomes (`2xx` and deterministic failures). Distinguish omitted fields from explicit `null` on partial updates.
 
-- **`Idempotency-Key` contract:** scope keys to `(tenant, caller, key)` and fingerprint `(method, route, canonical body, preconditions)`. Annotate write DTOs with `#[serde(deny_unknown_fields)]` so unknown fields cannot bypass replay fingerprints; return **`422`** on payload/operation mismatch (without mutating DB or evicting warm cache) and **`409`** on in-flight duplicates. Persist only terminal outcomes (`2xx` and deterministic terminal failures); reconcile post-start uncertain failures through recovery.
-- **Conditional requests and patch semantics:** evaluate `If-Match` strictly per the endpoint contract and RFC 9110 §13.2.1 (accounting for when a missing resource yields `412 Precondition Failed` vs unconditional `404`), support full lists, `*`, and weak tags (`W/"..."`) in `If-None-Match`, and distinguish `omitted` vs explicit `null` on partial updates (`Option<Option<T>>` or a dedicated patch enum).
-- **Machine-readable RFC 9457 `Problem` errors:** normalize all `4xx`/`5xx` responses — including framework `Path`/`Query`/`Json`/fallback rejections (which default to `text/plain` in raw Axum) — into `application/problem+json` with stable error codes and zero raw internal errors, SQL, stack traces, or secrets (preserving `Allow` on `405`). Keep OpenAPI specs generated from or verified against live routes in CI.
+For `If-Match`, verify `404` vs `412` precedence per [RFC 9110 §13.2.1](https://www.rfc-editor.org/rfc/rfc9110.html#section-13.2.1). For `If-None-Match`, support tag lists, `*`, and weak tags (`W/"..."`). Align transport body limits (`DefaultBodyLimit`) with domain payload budgets including JSON framing and escaping, rejecting oversized bodies before unbounded allocation.
 
-## Done When
+## Who owns work after headers flush?
 
-- Unauthenticated requests to unknown paths, disallowed methods, or malformed payloads return `401` per route contract, all framework rejections render sanitized RFC 9457 `Problem` JSON, and `Idempotency-Key` (`422`/`409`) and body-limit scaling have mounted-`Router` tests.
-- Streaming/SSE handlers hold zero upstream bulkhead permits hostage to slow or stalled clients, and OpenAPI definitions match live routes and status codes.
+Request-admission limits often release when response headers flush. Separate that permit from streaming lifetimes: on SSE responses, tie a `CancellationToken` drop guard to the response body while keeping the backend bulkhead permit on a deadline-bounded producer task. On streaming downloads holding downstream connections or cursors, enforce poll-independent wall-clock reclamation even if the client stops reading. Once headers flush, signal failure through the stream's error event and close cleanly — the HTTP status code can no longer change.
+
+## How to verify compatibility
+
+Generate or check OpenAPI specs against live routes in CI, run breaking-change diffs against the base spec, and verify rolling upgrade and rollback compatibility (`N` / `N-1`) for supported clients.

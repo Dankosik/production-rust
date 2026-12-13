@@ -1,50 +1,26 @@
-# Session 0 — API & Boundary Architect (Zero-Logic Public Surface, `cargo check` Green)
+# Session 0 — Public API and wire contract
 
-Open this reference **only** for a dedicated **Session 0** whenever a substantive Rust task introduces or changes a public API or wire contract **before** fresh implementation sessions write logic and tests. Leave this file closed on purely internal edits where `HEAD` already fixes the public API.
+Use this brief only when the public or wire contract changes. Work from the task contract, `Cargo.toml` and existing crate source. Leave implementation, testing and audit references closed. Hand the implementers a small compiling surface that makes the caller's obligations clear and leaves runtime choices open.
 
-## Intent & Self-Contained Scope
+## Design for the caller
 
-Hand Session 1 a compact, honest, compiling contract where invalid inputs and states are unrepresentable, error variants match real caller reactions, ownership and async signatures fit the contract, and **zero** validation or runtime logic lives here so Session 1 implements and tests 100% of behavior with no blind trust.
+Before writing files, contrast two materially different designs for the one or two hardest public choices. Try a concrete boundary case. Make direction, inclusivity, replay, partial progress and the moment work begins unambiguous. Match wire and domain shapes where possible. Keep wire-only helpers private. Export only what an external caller constructs, passes or inspects.
 
-This brief is self-contained: read only the task contract, `Cargo.toml`, and existing crate source — leave implementation, testing, and audit references (`deep-seams.md`, `ownership.md`, `rust-testing`, `post-green-audit.md`, `revision-pass.md`) closed so the session invests in API design and a cold-caller check.
+- Put two or more adjacent scalars or strings of the same type, and groups of four or more coupled settings, in named fields. Keep one or two heterogeneous inputs simple. Avoid mode flags, swappable tuples and ambiguous absence. Keep mutually exclusive data on its variant.
+- Convert passive input once into an opaque validated type with private fields and `const fn` getters. Preserve mandated input signatures. Protect invariant-bearing outputs from invalid construction. Wrap secrets privately with redacted `Debug` and constant-time matching.
+- Prefer `BTreeSet` for unordered unique values. A keyed diff needs one `BTreeMap<K, EntryChange<V>>` so a key cannot be both added and removed. Use named lists for distinct unkeyed categories and per-counter maps for metrics. Include `is_empty()`.
+- Borrow previews through `&self` and slices or iterators. Separate mutation through `&mut self`. Use `Arc<str>` or compact handles for validated identifiers repeatedly shared across snapshots, keys or tasks.
+- For synchronous admission changes, deadline capture, barrier registration or immediate wakeup, expose `fn -> impl Future<…> + Send + use<…>`. Use precise captures also when a caller must renew, release or drop a handle while waiting. An `async fn` starts on poll.
+- Provide standard value traits where supported, including `Debug`, `Clone`, equality and natural ordering or hashing. Give string identifiers `Display` and borrowed lookup through `Borrow<str>` or `AsRef<str>`. Never format sensitive data through derived diagnostics.
 
-## Strict Zero-Logic Rule (Skeleton Only)
+Separate disjoint failure phases. Give each caller remedy a stable variant or wire code with safe values, limits, both ends of a broken relation and outer and inner context. Avoid field names as error strings and dataless merged failures. Keep the underlying cause out of outer `Display`. Evolving public errors are `#[non_exhaustive]`. Recover rejected payloads through `into_payload(self)` and redact their `Debug`.
 
-- **Every non-trivial body MUST be `todo!()`** — including `try_new`, `FromStr`, `TryFrom`, `Deserialize`, parsers, evaluators, diffs, and runtime methods. Only `#[derive(...)]`, `#[error(...)]`, 1-line `const fn` getters, `Display`/`Debug`, `Borrow`/`AsRef`, and `is_empty()` may carry bodies.
-- Keep new-crate skeletons compact (typically **< 220 production lines**; factor repeated identifier newtypes through a small `macro_rules!`, and never inflate with logic). Leave private fields minimal (`_private: ()` or minimal placeholders) so Session 1 freely chooses maps, locks, and algorithms; write zero loops, parsers, concurrency drivers, or tests.
-- **Compiling opaque-return stubs:** use `#[allow(unreachable_code)] { todo!(); std::iter::empty() }` (or a named iterator when callers benefit from naming it) instead of `Box<dyn Iterator>`; use `async move { todo!() }` for call-time `fn -> impl Future<...> + Send + use<...>`.
-- **Brownfield public-API evolution (when evolving a crate's public seam or adding a public subsystem):** keep all untouched files, existing passing bodies, and existing tests intact; edit or add only the evolved public types, error variants, and `todo!()` stubs for new or signature-changed methods.
+## Compiling skeleton
 
-## Design It Twice on Irreversible Public Seams
+Keep the skeleton compact, typically under 220 production lines for a new crate. Check that the existing dependencies can implement every promise. Use a named predicate for repeated identifier types. Omit builders for plain input structs, internal DTO exports and single-implementation traits without a dependency boundary.
 
-Before writing files, pause on the 1–2 hardest public seams that Session 1 and post-green revision cannot freely reshape later, and contrast a materially different design against your first instinct:
+Keep the root an index of private modules and explicit exports. Follow [Comment hygiene](responsibility.md#comment-hygiene). Preserve untouched files, existing bodies outside changed signatures and existing tests. No new tests, runtime logic, algorithms, speculative types or dependency changes. Only a new workspace crate may need a new manifest.
 
-1. **Verify asymmetric semantics in names, types, and signatures:** test relation/inheritance direction, inclusive vs exclusive bounds (`<=`/`<`), call-time vs poll-time work, replay vs live-state precedence, and rollback rules on one concrete adversarial case before fixing method names and parameter types — a backwards signature misleads Session 1.
-2. **Align wire & domain types and prune exports (Deletion Test):** shape domain enums/structs that cross a serialization boundary to match the wire contract directly (or keep internal wire DTOs private) so Session 1 avoids parallel DTO hierarchies with field-by-field translation. Re-export (`pub use`) only types external callers construct, pass, or inspect under the contract — keep internal wire helpers, storage types, and single-implementation traits private.
-3. **Choose boundary ownership & call-time signatures intentionally:**
-   - Store validated identifiers cloned into keys, snapshots, or spawned tasks in `Arc<str>` (or compact copyable handles) instead of `String`.
-   - Keep read-only/preview `&self` methods separate from mutating `&mut self` methods (never merge behind a mode enum), and return `&[T]` or borrowed `impl Iterator<Item = &T> + '_` unless the contract requires owned collections.
-   - Whenever an async operation must act **synchronously at call time** (sealing admission, capturing drain deadlines, failing/waking queued waiters, registering a barrier before polling) or avoid pinning a borrowed guard/handle across `.await` so callers can renew/release/drop it concurrently, declare `pub fn op(&self, ...) -> impl Future<Output = ...> + Send + use<...>` — never `pub async fn`, which runs zero code until first poll and borrows all references for the full future.
+Use `todo!()` for every nontrivial new or changed body, including constructors, parsing and validation. Only derives, error attributes, one-line const getters, `Display`, `Debug`, `Borrow`, `AsRef` and `is_empty` can be implemented here. Keep private placeholders minimal. Use a typed unreachable `std::iter::empty()` after `todo!()` with a local allowance for opaque iterator stubs, and `async move { todo!() }` for futures. Avoid crate-wide allowances.
 
-## Public Surface, Types & Error Taxonomy
-
-1. **Crate root (`src/lib.rs`) as an index:** private `mod`s + explicit named `pub use` (zero `pub use ...::*`, zero `//!`/`///` prose walls or doctest blocks — express the contract in honest type and method names per [responsibility.md](responsibility.md#comment-hygiene), leaving usage coverage to `tests/`).
-2. **Unrepresentable invalid configs, records, secrets & call sites:**
-   - Group **2+ adjacent parameters of the same scalar or `&str` type** (or 4+ coupled settings) into a passive named-field struct (`*Settings`, request/key struct) converted via `try_new` / `TryFrom` into an opaque validated type with private fields and `const fn` getters (never `pub` fields + `validate(&self)` retained in runtime state; keep 1–2 heterogeneous params plain). When the contract fixes a public input config struct signature, keep it and parse once at entry into private opaque validated limits + a redacted secret newtype (redacted `Debug`, constant-time `matches(&self, &[u8]) -> bool`).
-   - Replace `bool` mode args, swappable `(T, T)` tuples, tuple key aliases, dual-meaning `None`, and parallel `Option`/`bool` state bags with named structs/enums and variant-local fields. Keep invariant-bearing returned records and snapshots opaque (private fields + getters) when callers must not forge inconsistent states. Prefer `BTreeSet` over `Vec` where order is irrelevant and duplicates are meaningless.
-   - Match diff/report shapes to caller consumption: for **keyed maps**, use one `BTreeMap<K, EntryChange<V>>` (`Added | Removed | Changed { before, after }`) so contradictory entries for the same key are unrepresentable; use separate named category lists only for unkeyed sequences where the contract names distinct categories; use per-counter maps for metric diffs, plus `is_empty()`.
-3. **Standard traits & clean diagnostics:**
-   - Derive/implement `Debug`, `Clone`, `PartialEq`, `Eq` (plus `Copy`, `PartialOrd`, `Ord`, `Hash` where natural) on public values, identifiers, outcomes, diffs, and errors — **except** secrets and payload-carrying errors, which MUST use a manual redacted `Debug` (`[redacted]` or `payload_len` without raw bytes).
-   - Implement `fmt::Display` (and `Borrow<str>` / `AsRef<str>` for borrowed lookups) on string-backed domain newtypes so `#[error(...)]` formats `{id}` cleanly with zero `{id:?}` `Debug` leaks.
-4. **Disjoint, proportional error taxonomy:**
-   - Split error enums by disjoint failure phases (config/construction vs startup/runtime environment vs per-operation rejections).
-   - Give every distinct caller reaction (Rust error variants and wire/HTTP problem codes) its own stable variant/code carrying offending values, configured limits, both ends of broken references, and layered origin context (outer path + inner index/field). Zero `&'static str` field-name payloads, zero dataless merged capacity variants, and never interpolate `#[source]` into outer `Display`.
-   - Mark evolving external error/rejection enums `#[non_exhaustive]`. Recover consumed owned payloads on `Err` via `into_payload(self)`.
-   - **Proportionality & implementability:** every public type, variant, and trait must trace directly to a contract requirement or real caller reaction and be cleanly checkable with existing `Cargo.toml` dependencies — zero speculative variants, flat-struct builders, or custom parsers where `std` or `Cargo.toml` suffices.
-
-## Verification, Cold-Caller Pass & Handoff to Fresh Session 1
-
-- Keep `Cargo.toml` and `Cargo.lock` unchanged (unless creating a brand-new crate manifest).
-- Run `cargo fmt --check` and `cargo check` (`--lib` on brownfield with pending test updates) so every signature and opaque return compiles cleanly (silence unused params inside `todo!()` with `let _ = ...;` without crate-wide `#![allow(...)]`). Defer `clippy` and unit tests to Session 1.
-- Re-read every `src/*.rs` cold as both caller and implementer and run one fresh read-only reviewer API critique ([api-critic.md](api-critic.md) with a pointer brief — zero file stuffing) before committing to prune over-exported internals and catch any remaining seam, trait, diagnostic, or semantic flaw.
-- Commit the compiling skeleton with 3–5 concrete falsifiable contract invariants, and hand off to **fresh implementation sessions** in isolated clones to: (1) preserve the type-safety bar and public boundaries in `HEAD`, (2) verify subtle semantic rules (direction, edge bounds, precedence, rollback) directly against the task contract, (3) implement and exhaustively test 100% of behavior, and (4) finish the unified pipeline (`post-green-audit.md`, parallel synthesis, mutation triage, and an isolated cold revision pass `revision-pass.md`).
+Run `cargo fmt --check` and `cargo check`, using `--lib` for existing crates with pending test changes. Defer Clippy and tests to implementation. Reread the sources as caller and implementer. Return the skeleton and 3–5 falsifiable invariants for independent critique. Address confirmed issues and recheck before the coordinator freezes the contract.

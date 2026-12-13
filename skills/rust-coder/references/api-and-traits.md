@@ -1,12 +1,10 @@
-# Public API Naming, Trait Bounds, and Contracts
+# Names and type contracts
 
-Open when naming public methods or conversions, bounding generics, choosing standard trait impls, or sealing traits.
+Make the cost, direction and effect of a call apparent. Use `as_` for a cheap borrow, `to_` for conversion and `into_` for consumption. Drop obvious `get_` and repeated type names. Keep distinctions between siblings. Express timing, failure caching and effects in code and tests. Apply [Comment hygiene](responsibility.md#comment-hygiene).
 
-## Naming, direction, and validate-before-allocate (`Correct-but-Flat` → `Tasteful`)
+## Which work does the caller pay for?
 
-Both versions pass `clippy::pedantic`, but allocating on invalid `&str` wastes work on rejection, `get_` adds noise to plain getters, passive names (`reached`, `subscribe`) hide state mutation, and directionless verbs (`serialize`/`deserialize` on a wire wrapper) force callers to inspect the signature.
-
-Correct-but-Flat — allocates before validating, uses `get_`, and hides a consuming state change behind a passive check name:
+Here rejection allocates and `reached` consumes a signal.
 
 ```rust
 use std::str::FromStr;
@@ -47,7 +45,7 @@ impl OneShotGate {
 }
 ```
 
-Tasteful — validates borrowed input before allocating, speaks `C-CONV`/`C-GETTER`, and makes consumption visible at the call site:
+Validate the borrowed input first. The names now show which call takes something away.
 
 ```rust
 use std::str::FromStr;
@@ -87,11 +85,11 @@ impl OneShotGate {
 }
 ```
 
-## Conventions, bounds, and Edition 2024 `use<..>`
+## What the type requires
 
-- **Naming & zero explanatory comments:** `as_` borrows cheaply, `to_` converts, `into_` consumes ownership (pair borrowed `cause(&self)` with consuming `into_cause(self)` when callers need both); drop `get_` and redundant type-name repetition when unique on the receiver, and keep distinguishing prefixes when a type holds two siblings; name conversion direction unambiguously from the caller's viewpoint; avoid cryptic local type aliases and colliding nested names. Express call-time vs poll-time semantics, failure caching, and side effects in names, types, and tests — delete explanatory `//`, `///`, and `//!` comments outside the 3 allowed forms in [responsibility.md](responsibility.md#comment-hygiene).
-- **Bounds & standard traits:** put operation-only bounds on `impl`, not `struct` (bound `struct` only for `T::Item`, `Drop`, or closed domain markers like `ScopedPool<R: DbRole>`). Return `Option<&T>` / `Result<Option<&T>, E>` for read-only absence; derive/implement `Debug` on public non-sensitive types; mark evolving error/command enums `#[non_exhaustive]` while keeping closed outcome/state enums exhaustive; factor repetitive validated newtypes with a small macro taking a named predicate (never a `bool` flag).
-- **Sealing & precise capturing:** seal a trait only for a closed protocol invariant (prefer a `pub(crate)` enum when internal); pin critical `Send`/`Sync` or ABI layout with `const` assertions; use Edition 2024 `use<..>` when returning `impl Iterator` that excludes an unborrowed lifetime:
+Put bounds on operations unless the type itself needs them for an associated type, `Drop` or a closed domain. Borrow optional results through `Option<&T>` or `Result<Option<&T>, E>`. Provide safe `Debug`. Mark evolving public errors and commands `#[non_exhaustive]` and keep closed outcomes exhaustive. Seal only a closed protocol. Prefer a private enum inside the crate. Pin critical thread-safety and ABI guarantees with const assertions. For repeated identifier types a small macro can take a named predicate.
+
+Here the iterator owns its prefix. Edition 2024 `use<…>` lets the caller release the borrowed query.
 
 ```rust
 fn matching_lines<'a>(
