@@ -62,14 +62,18 @@ An unset, empty or unknown selection keeps the broad default, including all six 
 
 ## 4. Running the Unified Pipeline in FreeHand (Zero Wrapper Scripts)
 
-FreeHand has no built-in subagent roles, so spawn fresh cold sessions directly from shell inside share-nothing clones (`git clone --local`), unsetting `FREEHAND_SESSION` and raising `timeout_s` above the 120 s default:
+Use independent sessions inside isolated clones for fresh roles. For the author's post-green audit, continue the original session. Send the verified revision and new evidence, with paths to the raw logs and any independent tests. Avoid sending the design references twice. If the harness retains prior messages, count that history in the measured input.
 
 ```bash
-# Cold read-only critic (verify `git status --porcelain` stayed clean after return):
-(cd "$repo" && env -u FREEHAND_SESSION freehand --model "$MODEL" --effort high -p - < brief.md > critic.out 2> critic.err)
-
-# Parallel Branch A and Branch B in two separate clones (retire loser with `rm -rf`):
-(cd "$clone_a" && env -u FREEHAND_SESSION freehand --model "$MODEL" --effort medium -p - < brief_a.md > a.out 2> a.err) &
-(cd "$clone_b" && env -u FREEHAND_SESSION freehand --model "$MODEL" --effort medium -p - < brief_b.md > b.out 2> b.err) &
-wait
+# Set MODEL and EFFORT for the run. Collect both exit statuses.
+(
+(cd "$clone_a" && env -u FREEHAND_SESSION freehand --model "$MODEL" --effort "$EFFORT" -p - < brief_a.md > a.out 2> a.err) &
+a=$!
+(cd "$clone_b" && env -u FREEHAND_SESSION freehand --model "$MODEL" --effort "$EFFORT" -p - < brief_b.md > b.out 2> b.err) &
+b=$!
+status=0
+wait "$a" || status=1
+wait "$b" || status=1
+exit "$status"
+)
 ```

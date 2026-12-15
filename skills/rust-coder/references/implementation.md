@@ -1,6 +1,6 @@
 # Full Rust workflow
 
-Delegate through native harness subagents with fresh contexts and pointer briefs. Give each participant one phase, the contract, explicit immutable base SHA, checkout, scope and required outputs. No nested pipeline or agent launch scripts.
+Use fresh native subagents. Give each one phase, contract, immutable base SHA, checkout, scope, required outputs and paths to the relevant brief and evidence. Keep full results accessible. Pass the exact command, inputs, outcome, test counts and failure diagnostics once. Reuse matching [verification results](pipeline.md). No nested pipelines or agent launch scripts.
 
 ## Contract
 
@@ -15,7 +15,7 @@ Start A and B concurrently in separate share-nothing clones of the same contract
 
 ## Synthesis and mutation
 
-1. Freeze both green candidates. For each affected crate run bidirectional cross-tests in throwaway copies (excluding `.git` and `target`), replacing `<crate_dir>/tests` with the peer's (`rm -rf <copy>/<crate_dir>/tests && cp -R <peer>/<crate_dir>/tests <copy>/<crate_dir>/tests`) and running `cargo test --locked --tests --no-fail-fast -p <pkg>` (with required features) in both directions. Resolve setup, compilation and missing target issues before choosing. If no transferable integration suite exists, record that gap, never claim a cross-pass, and establish equivalent contract evidence or report the gap as pending.
+1. Freeze both green candidates. For each affected crate run both cross-test directions in parallel in separate throwaway copies (exclude `.git` and `target`). Replace each copy's `<crate_dir>/tests` with its peer's suite. Run `cargo test --locked --tests --no-fail-fast -p <pkg>` with required features. Check that the peer tests actually ran. Resolve setup, compilation and missing target issues before choosing. If no transferable integration suite exists, record the gap, never claim a cross-pass, and establish equivalent contract evidence or report the gap as pending.
 2. One fresh read-only [selector](design-synthesizer.md) inspects both clones and raw results. Keep the stronger coherent core whole, take at most three compatible structural transfers, delete superseded code, and import valid counterexamples with minimal fixes. Confirm the result before retiring the losing clone.
 3. Cover **every changed production package** on the combined candidate. Run diff-scoped `cargo mutants --in-diff <patch> -p <pkg>` (with required features and `lints/mutants.toml` in `.cargo/mutants.toml`) for each one, or workspace-wide when a single run covers them all. [Triage](mutation-triage.md) every report. Coordinate runs with `CARGO_MUTANTS_JOBS`. Keep separate targets and reuse the shared compiler cache. Recheck affected mutations after repairs.
 
