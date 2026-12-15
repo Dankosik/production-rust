@@ -6,24 +6,27 @@ Built for the hard invariants that textbooks and generic style guides skip: deep
 
 - **Works across AI coding harnesses:** Claude Code, OpenAI Codex, Cursor, GitHub Copilot, Gemini CLI, Antigravity, and Microsoft FreeHand.
 - **Low always-loaded context load:** eleven orthogonal, decision-routed skills with explicit pre-edit reference links and tables so even bash-first harnesses batch-read matching references in one turn.
-- **Mechanically verified in CI:** every Rust snippet compiles on **Rust Edition 2024** (idiomatic examples pass strict `clippy::pedantic`), and `lints/check/` proves every configured lint fires on current stable `rustc`.
+- **Mechanically verified in CI:** fenced Rust examples in the skills and this README compile on **Rust Edition 2024**. Positive examples pass strict `clippy::pedantic`. [Lint fixtures](lints/check/src/lib.rs) exercise selected diagnostics on stable Rust.
 
 ## What It Changes
 
-Generic code often compiles and passes happy-path tests while silently dropping messages on timeout, double-rendering `Error::source()`, or releasing `spawn_blocking` capacity when a caller cancels.
+Forward to a dedicated output until a positive idle limit elapses between handoffs (capped here at 30 years). Include time waiting for output capacity. Leave unread input with the caller. With a full output, even input EOF can wait until the deadline.
+
+**Counterexample.** Fill the output and queue one input. Once the receive branch wins, the timer is gone and the send can wait forever. Cancelling then loses the dequeued value.
 
 ```rust
-// Without the skill: timer resets on every message, tx.send() drops msg if timeout wins,
-// and Instant::now() + idle_limit panics on Duration::MAX.
+// Without the skill, only the receive is timed.
 async fn naive_forward(
-    mut rx: tokio::sync::mpsc::Receiver<String>,
+    rx: &mut tokio::sync::mpsc::Receiver<String>,
     tx: tokio::sync::mpsc::Sender<String>,
     idle_limit: std::time::Duration,
 ) {
+    const MAX_IDLE: std::time::Duration = std::time::Duration::from_hours(24 * 365 * 30);
     loop {
         tokio::select! {
-            () = tokio::time::sleep(idle_limit) => break,
-            Some(msg) = rx.recv() => {
+            () = tokio::time::sleep(idle_limit.min(MAX_IDLE)) => break,
+            msg = rx.recv() => {
+                let Some(msg) = msg else { break };
                 if tx.send(msg).await.is_err() {
                     break;
                 }
@@ -33,9 +36,9 @@ async fn naive_forward(
 }
 ```
 
+Reserve first and poll the same timer in both waits. A ready timer wins the poll. No suspension separates receipt from handoff. A receiver can still disappear after reservation. Use an acknowledgment for processing guarantees and [a different order for shared output](skills/rust-tokio/references/cancel-and-leases.md#sending) where an idle reservation can starve peers.
+
 ```rust
-// With production-rust: pinned clamped deadline ahead of channels under `biased;`,
-// two-phase reserve/send preserving `msg`, and `tx.closed()` so a held permit never hangs shutdown.
 use std::time::Duration;
 
 fn next_deadline(idle_limit: Duration) -> tokio::time::Instant {
@@ -44,7 +47,7 @@ fn next_deadline(idle_limit: Duration) -> tokio::time::Instant {
 }
 
 async fn forward_with_idle_timeout(
-    mut rx: tokio::sync::mpsc::Receiver<String>,
+    rx: &mut tokio::sync::mpsc::Receiver<String>,
     tx: tokio::sync::mpsc::Sender<String>,
     idle_limit: Duration,
 ) {

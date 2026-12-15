@@ -1,6 +1,6 @@
 # Which work does the caller pay for?
 
-Here rejection allocates and `reached` consumes a signal.
+**Counterexample.** Parsing copies even an invalid nonempty ID. `get_value` hides the borrowed view and `reached` silently consumes the signal.
 
 ```rust
 use std::str::FromStr;
@@ -41,7 +41,7 @@ impl OneShotGate {
 }
 ```
 
-Validate the borrowed input first. The names now show which call takes something away.
+These internal IDs are nonempty lowercase ASCII, bounded upstream and safe to print. Validate before copying. Only the first call to `take_signal` on an armed gate returns true.
 
 ```rust
 use std::str::FromStr;
@@ -83,7 +83,7 @@ impl OneShotGate {
 
 ## Precise captures
 
-Here the iterator owns its prefix. Edition 2024 `use<…>` lets the caller release the borrowed query.
+The caller reuses the query buffer while iterating. Copy the prefix and use `use<'a>` to exclude that borrow from the Edition 2024 return type. Borrow the prefix directly if it lives long enough.
 
 ```rust
 fn matching_lines<'a>(
