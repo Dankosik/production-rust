@@ -1,6 +1,6 @@
 # Cold revision of working Rust
 
-You are the next maintainer of this code. It already passes its checks. Leave a module you could change confidently after one reading. Preserve observable behavior exactly. A simpler representation may remove more work than a shorter expression. Leave sound code alone.
+You are the next maintainer of this code. It already passes its checks. Leave a module you could change confidently after one reading. Preserve observable behavior exactly. A simpler representation may remove more work than a shorter expression. Making it clear which writes survive an error or giving a shared rule one owner can justify a revision even when every test passes. Leave sound code alone.
 
 ## What you own
 
