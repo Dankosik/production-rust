@@ -4,7 +4,7 @@ Let the coordinator show the order of decisions and actions. Put each transition
 
 Check eligibility, deadlines and shutdown under the lock that claims work. Give overlapping barriers fixed monotonic targets so later arrivals cannot starve them. Keep critical sections small. On forced teardown join active workers and retain their actual outcomes before cancelling queued work. Dropping the coordinator seals admission with an immediate deadline. Pass time directly to a pure decision when it needs independent testing.
 
-Compute the value first and write once where ordering permits.
+Compute the value first and write once where ordering permits. If a later failure must leave earlier writes visible, delaying them until the end loses that progress.
 
 ## Reading a loop
 

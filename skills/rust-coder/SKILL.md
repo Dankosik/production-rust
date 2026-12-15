@@ -15,7 +15,7 @@ Only the coordinator reads [routing and completion](references/pipeline.md) and,
 
 ## Before editing
 
-Use project instructions and matching `rust-*` skills. Read the rules for decisions you face. Open examples only for the specific cases in the last column. A path match alone doesn't mean the contract is changing. Keep sound code.
+Use project instructions and matching `rust-*` skills. Read the rules for decisions you face. Open examples only for the specific cases in the last column. A path match alone doesn't mean the contract is changing. Keep sound code. Judge a proposed simplification by what becomes easier to verify, such as which writes precede a fallible call.
 
 | Decision | Rules | Examples |
 | --- | --- | --- |
@@ -28,7 +28,7 @@ Use project instructions and matching `rust-*` skills. Read the rules for decisi
 
 ## What should be visible in the code?
 
-A caller should see the choice they make. Name distinct roles and modes. Preserve ordinary optional values, stored booleans and immediately unpacked pairs. Give each invariant one owner across all entry points. Validate once before allocation, retain the checked value and commit only what was validated.
+A caller should see the choice they make. Name distinct roles and modes. Preserve ordinary optional values, stored booleans and immediately unpacked pairs. Give each invariant one owner across all entry points. Validate once before allocation, retain the checked value and commit only what was validated. A valid request does not prove there is still room in the queue after waiting for the lock.
 
 Let types, ownership and the standard library express the rules they can enforce directly. Borrow for inspection and move on last use. Keep effects visible, especially the order of validation, mutation and publication. Keep matches over your own variants exhaustive. Preserve failure distinctions, return rejected payloads and keep secrets out of every diagnostic.
 

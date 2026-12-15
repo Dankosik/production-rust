@@ -31,7 +31,7 @@ fn try_stage<T: Send + 'static, E: Send + 'static>(
 }
 ```
 
-- **Compute only:** `let _capacity = permit;` moves the permit into a local held through `build()`, including unwind. As the only mention in a `move` closure, [`let _ = permit;`](https://doc.rust-lang.org/reference/types/closure.html#wildcard-pattern-bindings) leaves an existing binding with the outer owner. A temporary from `let _ = semaphore.try_acquire()?;` drops at the semicolon. Use `drop(permit)` for explicit release.
+- **Compute only:** `let _capacity = permit;` moves the permit into a local held through `build()`, including unwind. Never rely on [`let _ = permit;`](https://doc.rust-lang.org/reference/types/closure.html#wildcard-pattern-bindings) to hold the slot. If that's the only mention of `permit` in a `move` closure, the outer scope keeps it and can release it before the work starts. A temporary from `let _ = semaphore.try_acquire()?;` drops at the semicolon. Use `drop(permit)` for explicit release.
 - **Until publication decision:** return the permit alongside the staged value so the caller rechecks state and epoch, publishes or discards the result, and then drops the permit.
 - **Until two independent halves finish:** when two concurrent parts of one operation (such as replay and cancelled-load cleanup) can finish in either order, `Arc<OwnedSemaphorePermit>` holds one slot until the last owner drops.
 
