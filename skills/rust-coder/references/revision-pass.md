@@ -10,9 +10,9 @@ Treat tests, including inline tests, as read-only evidence. Keep exported names 
 
 ## What earns a change
 
-Keep read-only queries on `&self`. Put distinct roles in named fields and remove boolean mode arguments. Let the compiler check future variants. For a lookup followed by insertion, consider whether an `Entry` already carries the decision.
+Keep read-only queries on `&self`. Put distinct roles in named fields and remove boolean mode arguments. Let the compiler flag new variants that need a decision. For a lookup followed by insertion, consider whether an `Entry` already carries the decision.
 
-Follow the operation through its callers. Keep the code that decides a rule close to the data it governs. Give shared limits, validation, keys and lifecycle transitions a single owner. Use validated constructors where the order of errors stays identical. Keep state-specific data on its variant, make swappable fields and modes explicit, and match owned enums exhaustively. Check fallible arithmetic. Use `strict_*` only when overflow should panic. Preserve evidence of invariants in the type or the value you consume. Never hide an impossible state behind an ordinary outcome.
+Follow the operation through its callers. Keep the code that decides a rule close to the data it governs. Give shared limits, validation, keys and lifecycle transitions a single owner. Use validated constructors where the order of errors stays identical. Keep state-specific data on its variant, make swappable fields and modes explicit, and classify closed outcomes exhaustively. Check fallible arithmetic. Use `strict_*` only when overflow should panic. Preserve evidence of invariants in the type or the value you consume. Never hide an impossible state behind an ordinary outcome.
 
 Let the public contract lead. Separate distinct responsibilities, vocabulary and lock scopes where doing so helps the reader. Remove wrappers and speculative generality that carry no decision. Prefer standard operations when they express the rule directly. Use names that tell the truth about ownership, direction and effects. Keep explicit re-exports, a blank line between logical phases and only the comment forms permitted by [Comment hygiene](responsibility.md#comment-hygiene).
 

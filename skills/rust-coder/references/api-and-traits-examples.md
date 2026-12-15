@@ -83,13 +83,13 @@ impl OneShotGate {
 
 ## Precise captures
 
-The caller reuses the query buffer while iterating. Copy the prefix and use `use<'a>` to exclude that borrow from the Edition 2024 return type. Borrow the prefix directly if it lives long enough.
+The iterator borrows the list, but a saved hit only borrows the text and can outlive the list. Copy the prefix and exclude its borrow with `use<'rows, 'text>` to let the caller reuse the query buffer during iteration. Borrow the prefix if it stays available.
 
 ```rust
-fn matching_lines<'a>(
-    lines: &'a [&'a str],
+fn matching_lines<'rows, 'text>(
+    lines: &'rows [&'text str],
     prefix: &str,
-) -> impl Iterator<Item = &'a str> + use<'a> {
+) -> impl Iterator<Item = &'text str> + use<'rows, 'text> {
     let owned_prefix = prefix.to_owned();
     lines
         .iter()
