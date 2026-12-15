@@ -56,6 +56,10 @@ How it works:
 - Before the first `.rs` or `.sql` write in a session, blocks the command (exit `2`) only if the applicable `SKILL.md` / `references/*.md` files have not been read yet, printing the single batched `cat` command to load them.
 - Once read, stays silent for the rest of the session. Set `PRODUCTION_RUST_SKIP_PREFLIGHT=1` to bypass for a one-off command.
 
+For a known scope the coordinator can set `PRODUCTION_RUST_REFS` **for one FreeHand process**. Use comma-separated filenames without `.md` from the [rules and examples table](../../skills/rust-coder/SKILL.md#before-editing) and the [Tokio references](../../skills/rust-tokio/SKILL.md). An example also requires its rules. For instance, `PRODUCTION_RUST_REFS=ownership,execution-lifetime` selects permit lifetime guidance even if the command never mentions Tokio. Use `mechanical` alone only for a mechanical edit such as a typo. It requires the Rust entry point without the design references.
+
+An unset, empty or unknown selection keeps the broad default, including all six topics and their examples. An explicit selection supersedes the manifest heuristic. Commands mentioning Tokio still trigger its skill, and test and SQL checks remain active. Reassess the scope when it changes. Read any newly relevant rules before editing, even if the hook is silent. Never persist a task selection in global configuration.
+
 ## 4. Running the Unified Pipeline in FreeHand (Zero Wrapper Scripts)
 
 FreeHand has no built-in subagent roles, so spawn fresh cold sessions directly from shell inside share-nothing clones (`git clone --local`), unsetting `FREEHAND_SESSION` and raising `timeout_s` above the 120 s default:

@@ -20,14 +20,27 @@ from pathlib import Path
 FREEHAND_HOME = Path(os.environ.get("FREEHAND_HOME") or (Path.home() / ".freehand"))
 STATE_DIR = FREEHAND_HOME / "hook-state"
 STATE_TTL_SECS = 14 * 86400
-RUST_CODER_PRE_EDIT_REFS = frozenset({
-    "api-and-traits.md",
-    "deep-seams.md",
-    "error-chains.md",
-    "ownership.md",
-    "representation.md",
-    "responsibility.md",
+CODER_TOPICS = frozenset({
+    "api-and-traits",
+    "deep-seams",
+    "error-chains",
+    "ownership",
+    "representation",
+    "responsibility",
 })
+TOKIO_REFS = frozenset({"cancel-and-leases", "execution-lifetime"})
+EXAMPLES = {f"{topic}-examples": topic for topic in CODER_TOPICS}
+
+
+def selected_references() -> set[str] | None:
+    """Only an explicit, valid task scope can narrow the default reads."""
+    names = {s.strip() for s in os.environ.get("PRODUCTION_RUST_REFS", "").split(",")}
+    if names == {"mechanical"}:
+        return set()
+    if not names.issubset(CODER_TOPICS | TOKIO_REFS | EXAMPLES.keys()):
+        return None
+    return names | {EXAMPLES[name] for name in names if name in EXAMPLES}
+
 
 HEREDOC_START_RE = re.compile(r"<<-?\s*['\"]?([A-Za-z_][A-Za-z0-9_]*)['\"]?")
 READER_CMD_RE = re.compile(
@@ -181,7 +194,7 @@ def required_files_for_edit(
     required: list[tuple[str, Path]] = []
     seen_keys: set[str] = set()
 
-    def add_skill(skill: str, include_refs: bool = False) -> None:
+    def add_skill(skill: str, include_refs: bool = False, selected: set[str] | None = None) -> None:
         skill_dir = resolve_skill_dir(skill, roots)
         if skill_dir is None:
             return
@@ -193,7 +206,9 @@ def required_files_for_edit(
             refs_dir = skill_dir / "references"
             if refs_dir.is_dir():
                 for ref in sorted(refs_dir.glob("*.md")):
-                    if skill == "rust-coder" and ref.name not in RUST_CODER_PRE_EDIT_REFS:
+                    if skill == "rust-coder" and ref.stem not in CODER_TOPICS and ref.stem not in EXAMPLES:
+                        continue
+                    if selected is not None and ref.stem not in selected:
                         continue
                     ref_key = f"{skill}/references/{ref.name}"
                     if ref_key not in seen_keys:
@@ -201,11 +216,13 @@ def required_files_for_edit(
                         required.append((ref_key, ref))
 
     if "rs" in exts:
-        add_skill("rust-coder", include_refs=True)
-        add_skill("engineering-craft")
+        selected = selected_references()
+        add_skill("rust-coder", include_refs=True, selected=selected)
+        if selected is None or selected:
+            add_skill("engineering-craft")
 
-        uses_tokio = "tokio" in command
-        if not uses_tokio:
+        uses_tokio = "tokio" in command or bool(selected and selected & TOKIO_REFS)
+        if selected is None and not uses_tokio:
             for base in (cwd, repo_root):
                 cargo = base / "Cargo.toml"
                 if cargo.is_file():
@@ -216,7 +233,8 @@ def required_files_for_edit(
                     except OSError:
                         pass
         if uses_tokio:
-            add_skill("rust-tokio", include_refs=True)
+            tokio_scope = selected if selected and selected & TOKIO_REFS else None
+            add_skill("rust-tokio", include_refs=True, selected=tokio_scope)
 
         if re.search(r"(?:tests/|tests\.rs|_test\.rs|#\[(?:tokio::)?test)", command):
             add_skill("rust-testing")
