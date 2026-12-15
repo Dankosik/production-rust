@@ -163,6 +163,8 @@ Rather than guessing whether a substantive feature deserves an "ordinary" or "hi
 
 For a small mechanical edit, the coordinator reads [routing and completion](skills/rust-coder/references/pipeline.md) and follows both [in-session audit steps](skills/rust-coder/references/post-green-audit.md). The [full workflow](skills/rust-coder/references/implementation.md) stays closed unless triggered. The [decision table](skills/rust-coder/SKILL.md#before-editing) separates the rules from the compilable examples.
 
+An explicit [single-implementation experiment](skills/rust-coder/references/implementation.md#implementation-choice) is available for strictly local changes with a fixed contract. It keeps B and its independent tests and critique. It forgoes cross-testing and selection. Two implementations remain the default for substantive work.
+
 ## Skills Included
 
 | Skill | Focus | Progressive-Disclosure References |

@@ -6,18 +6,27 @@ Use fresh native subagents. Give each one phase, contract, immutable base SHA, c
 
 If the public Rust API or wire contract changes, run [Session 0](api-architect.md) once. Preserve untouched bodies and tests. Have a fresh read-only reviewer inspect the compiling zero-logic skeleton with [api-critic](api-critic.md). Resolve confirmed findings, recheck and commit the contract. Otherwise the starting HEAD fixes the contract. Keep any required design review before implementation.
 
+## Implementation choice
+
+Use both branches by default. Only in an explicitly requested single-implementation experiment may a local, deterministic change with fixed contracts, one clear design and no cross-module effects run B alone. Exclude API, wire, trust, persistence, concurrency, resource lifetime, recovery and boundary changes. Project requirements take precedence. If uncertain or scope grows, use both branches from the same frozen contract.
+
+For B alone, keep its independent tests, critic, freeze, repairs and audit. Record cross-tests and selection as omitted. Continue with [mutation](#mutation), revision and completion, including independent review. Missing evidence stays pending.
+
 ## Independent implementations
 
-Start A and B concurrently in separate share-nothing clones of the same contract commit. Give each a short, opposing position on the most consequential genuine internal design choice. Leave both unforced if only one natural approach exists. Both use idiomatic Rust, existing dependencies and standard primitives. No unapproved dependencies, custom replacements or speculative layers.
+Use isolated clones at the contract commit. For two branches, start A and B concurrently with short opposing positions on the most consequential genuine internal choice. Leave both unforced if only one natural approach exists. Use idiomatic Rust, existing dependencies and standard primitives. No unapproved dependencies, custom replacements or speculative layers.
 
 - **A.** A fresh implementer writes production code and tests, gets green and runs [audit Step 1](post-green-audit.md). On that snapshot run one fresh read-only [mechanism critic](mech-critic.md). Repair confirmed issues with regressions.
 - **B.** A fresh implementer writes only production code and commits the compiling `impl_sha`. On that commit start a fresh [white-box test author](whitebox-test-author.md) and one fresh read-only [mechanism critic](mech-critic.md) **in parallel**, giving the critic a separate clean view. Verify production freeze on the test author's changes before repair (`git status --porcelain -uall`, `git diff --name-only <impl_sha>`, and `git diff <impl_sha> -- '*.rs'`, or the repository's prod-freeze check). Retain real red tests. Combine test failures and critic findings into one repair pass, get green and run audit Step 1. This completes B's critique.
 
-## Synthesis and mutation
+## Synthesis for two branches
 
 1. Freeze both green candidates. For each affected crate run both cross-test directions in parallel in separate throwaway copies (exclude `.git` and `target`). Replace each copy's `<crate_dir>/tests` with its peer's suite. Run `cargo test --locked --tests --no-fail-fast -p <pkg>` with required features. Check that the peer tests actually ran. Resolve setup, compilation and missing target issues before choosing. If no transferable integration suite exists, record the gap, never claim a cross-pass, and establish equivalent contract evidence or report the gap as pending.
 2. One fresh read-only [selector](design-synthesizer.md) inspects both clones and raw results. Keep the stronger coherent core whole, take at most three compatible structural transfers, delete superseded code, and import valid counterexamples with minimal fixes. Confirm the result before retiring the losing clone.
-3. Cover **every changed production package** on the combined candidate. Run diff-scoped `cargo mutants --in-diff <patch> -p <pkg>` (with required features and `lints/mutants.toml` in `.cargo/mutants.toml`) for each one, or workspace-wide when a single run covers them all. [Triage](mutation-triage.md) every report. Coordinate runs with `CARGO_MUTANTS_JOBS`. Keep separate targets and reuse the shared compiler cache. Recheck affected mutations after repairs.
+
+## Mutation
+
+Cover **every changed production package** on the selected candidate. Run diff-scoped `cargo mutants --in-diff <patch> -p <pkg>` (with required features and `lints/mutants.toml` in `.cargo/mutants.toml`) for each one, or workspace-wide when a single run covers them all. [Triage](mutation-triage.md) every report. Coordinate runs with `CARGO_MUTANTS_JOBS`. Keep separate targets and reuse the shared compiler cache. Recheck affected mutations after repairs.
 
 ## Revision
 
