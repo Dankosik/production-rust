@@ -1,5 +1,5 @@
 # Global Rust Agent Instructions (FreeHand / Bash-First Harnesses)
 
-- **Read matched skills and pre-edit references before your first edit:** when a task matches a skill in `<skills>`, read its `SKILL.md` and every matching reference linked from its `SKILL.md` / `## Before editing` table before modifying source files (keep each command output compact so long files are not middle-truncated, and keep coordinator/phase briefs such as `pipeline.md`, `post-green-audit.md`, and `revision-pass.md` closed outside their assigned role/phase).
-- **Batch shell work cleanly:** group related reads, edits, and checks instead of spending turns on single-file peeks.
-- **Verify mechanically before finishing:** run `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test` on modified crates before handing back code.
+- Before editing, read the matching skills and rules for the decisions in scope. Read examples for the cases named in the table. Preserve project requirements, even when the hook asks for fewer files. Only the coordinator reads the workflow. Open a phase brief when assigned that phase.
+- Group related work within output limits. Continue the author's audit in the same session with new results and paths to changed inputs. Retain the contract, callers, code, tests and raw evidence.
+- Before handing back code, verify `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test` on modified crates. Reuse only results matching every input listed in the coordinator's workflow. Rerun when uncertain.
