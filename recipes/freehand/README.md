@@ -65,11 +65,11 @@ An unset, empty or unknown selection keeps the broad default, including all six 
 Use independent sessions inside isolated clones for fresh roles. For the author's post-green audit, continue the original session. Send the verified revision and new evidence, with paths to the raw logs and any independent tests. Avoid sending the design references twice. If the harness retains prior messages, count that history in the measured input.
 
 ```bash
-# Set MODEL and EFFORT for the run. Collect both exit statuses.
+# Set CLONE_A, CLONE_B, MODEL and EFFORT for the run.
 (
-(cd "$clone_a" && env -u FREEHAND_SESSION freehand --model "$MODEL" --effort "$EFFORT" -p - < brief_a.md > a.out 2> a.err) &
+(cd "${CLONE_A:?}" && env -u FREEHAND_SESSION freehand --model "${MODEL:?}" --effort "${EFFORT:?}" -p - < brief_a.md > a.out 2> a.err) &
 a=$!
-(cd "$clone_b" && env -u FREEHAND_SESSION freehand --model "$MODEL" --effort "$EFFORT" -p - < brief_b.md > b.out 2> b.err) &
+(cd "${CLONE_B:?}" && env -u FREEHAND_SESSION freehand --model "${MODEL:?}" --effort "${EFFORT:?}" -p - < brief_b.md > b.out 2> b.err) &
 b=$!
 status=0
 wait "$a" || status=1
