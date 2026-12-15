@@ -9,19 +9,19 @@ struct Entry {
 }
 
 fn format_tag(prefix: Option<String>, name: &str) -> Entry {
-    let owned = name.trim().to_owned();
+    let key = name.trim().to_owned();
     let label = match prefix {
-        Some(p) => format!("{p}:{owned}"),
-        None => owned.clone(),
+        Some(prefix) => format!("{prefix}:{key}"),
+        None => key.clone(),
     };
     Entry {
-        key: owned.clone(),
+        key: key.clone(),
         label,
     }
 }
 ```
 
-Both fields own their text. Borrow the prefix and move the trimmed key.
+Borrow the prefix and move the key. Without a prefix, the label needs a clone because both fields own the same text.
 
 For queued and running Tokio work, move the permit into the future before scheduling. Abort before first poll and join to observe release. Dropping the handle alone detaches the task. Replacing the named binding with `let _ = permit;` would leave the permit with the spawner.
 
@@ -35,12 +35,12 @@ struct Entry {
 }
 
 fn format_tag(prefix: Option<&str>, name: &str) -> Entry {
-    let owned = name.trim().to_owned();
+    let key = name.trim().to_owned();
     let label = match prefix {
-        Some(p) => format!("{p}:{owned}"),
-        None => owned.clone(),
+        Some(prefix) => format!("{prefix}:{key}"),
+        None => key.clone(),
     };
-    Entry { key: owned, label }
+    Entry { key, label }
 }
 
 fn spawn_work(

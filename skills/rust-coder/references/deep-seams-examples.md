@@ -2,7 +2,7 @@
 
 **Counterexample.** The catch-all counts `Rejected` as cancelled. The repeated push and the write inside `and_then` work, but make the common effects harder to spot.
 
-Both versions count one bounded batch from zero. Rejections happen before execution and should leave run counters alone. Missing and malformed terms are both skipped.
+Both versions count one bounded batch from zero. Rejections before execution should leave run counters alone. Here `.ok()` is intentional because missing and malformed terms are both skipped. If callers need the error, `candidate.map(str::parse::<u32>).transpose()` preserves it.
 
 ```rust
 #[derive(Clone, Copy)]
