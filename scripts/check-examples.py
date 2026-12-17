@@ -3,7 +3,8 @@
 
 - Every ```rust block across skills/*/SKILL.md, skills/*/references/*.md, README.md,
   and CONTRIBUTING.md is compiled on Rust Edition 2024 against real tokio 1.x.
-- Anti-pattern blocks (preceded by a "Weak —" paragraph) are compiled with `cargo check`
+- Anti-pattern blocks (preceded by a "**Counterexample...**" or "Weak —" paragraph,
+  or starting with `// Without the skill`) are compiled with `cargo check`
   to prove they are valid Rust without tripping the lints they deliberately violate.
 - All idiomatic/Strong blocks are compiled AND checked with strict
   `cargo clippy --all-targets -- -D warnings -W clippy::pedantic` (allowing only
@@ -31,7 +32,7 @@ DOC_GLOBS = (
     "skills/*/references/*.md",
 )
 FENCE_RE = re.compile(r"^(\s*)(`{3,}|~{3,})\s*([^`\s]*)")
-WEAK_MARKER_RE = re.compile(r"^\s*(?:Weak\s*[—:-]|//\s*Without the skill)")
+WEAK_MARKER_RE = re.compile(r"^\s*(?:\*\*Counterexample\b|Weak\s*[—:-]|//\s*Without the skill)")
 
 
 @dataclass(frozen=True)
@@ -65,13 +66,15 @@ def find_blocks(root: Path, path: Path) -> list[Block]:
                 is_rust = lang == "rust"
                 start = line_no + 1
                 body = []
-                # Look back at the nearest non-blank line before the fence to detect Weak anti-pattern blocks.
-                prev_text = ""
-                for back in range(line_no - 2, max(-1, line_no - 6), -1):
-                    if lines[back].strip():
-                        prev_text = lines[back]
+                # Look back across the prose section since the previous heading/fence for anti-pattern markers.
+                is_weak = False
+                for back in range(line_no - 2, -1, -1):
+                    prev_line = lines[back]
+                    if FENCE_RE.match(prev_line) or prev_line.lstrip().startswith("#"):
                         break
-                is_weak = bool(WEAK_MARKER_RE.match(prev_text))
+                    if WEAK_MARKER_RE.match(prev_line):
+                        is_weak = True
+                        break
             continue
         if (
             match
@@ -183,7 +186,7 @@ def run_cargo(
             seen.add(entry)
             errors.append(entry)
     if proc.returncode != 0 and not errors:
-        errors.append(proc.stderr.strip() or f"cargo {' '.join(args)} exited {proc.returncode}")
+        errors.append(proc.stderr.strip() or f"cargo {' '.join(cargo_args)} exited {proc.returncode}")
     return errors
 
 

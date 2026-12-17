@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import re
 import sys
+from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -203,14 +204,31 @@ def check_skills(root: Path, problems: list[Problem]) -> None:
 
         refs_dir = sdir / "references"
         if refs_dir.is_dir():
+            refs_root = refs_dir.resolve()
+            reachable: set[Path] = set()
+            queue: deque[Path] = deque(p for p in linked if p.is_relative_to(refs_root))
+            visited_refs: set[Path] = set()
+            while queue:
+                cur = queue.popleft()
+                if cur in reachable:
+                    continue
+                reachable.add(cur)
+                if cur.is_file() and cur.suffix == ".md":
+                    visited_refs.add(cur)
+                    for target in check_markdown_links(root, cur, problems, contain_in=skills_dir):
+                        if target.is_relative_to(refs_root) and target not in reachable:
+                            queue.append(target)
+
             for ref in sorted(refs_dir.glob("*.md")):
-                check_markdown_links(root, ref, problems, contain_in=skills_dir)
-                if ref.resolve() not in linked:
+                resolved_ref = ref.resolve()
+                if resolved_ref not in visited_refs:
+                    check_markdown_links(root, ref, problems, contain_in=skills_dir)
+                if resolved_ref not in reachable:
                     problems.append(
                         Problem(
                             rel(root, skill_md),
                             1,
-                            f"unreferenced file in references/: {ref.name} (link it in SKILL.md)",
+                            f"unreferenced file in references/: {ref.name} (unreachable from SKILL.md)",
                         )
                     )
 
