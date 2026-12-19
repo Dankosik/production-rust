@@ -1,22 +1,49 @@
 ---
 name: rust-testing
 description: >-
-  Rust testing strategy and audit: minimal proving layer, Mutation Mental Test & cargo-mutants,
-  compile_fail doctests, paused Tokio time vs real I/O, deterministic sync, and nextest/filtered
-  zero-test traps.
+  Falsifiable Rust testing. Use when writing or auditing Rust tests, compile_fail doctests,
+  Tokio time tests, or cargo-mutants suites.
 license: MIT OR Apache-2.0
 ---
 
 # Rust Testing
 
-Apply the Mutation Mental Test: which plausible contract violation would break this test? Pick the narrowest layer where the distinction is observable. Keep the decisive input, event order, and an expected result derived independently of the implementation visible in the test body. A small local helper can hide transport wiring and return the real response. Respect role boundaries and file freezes.
+Apply the **Mutation Mental Test**: *which plausible contract violation would turn this test red?* Keep the decisive input, event order, and an expected result derived independently of the implementation visible in the test body.
 
-- Verify pure logic directly by passing clocks, IDs, or seeds as parameters (no mock `Clock`/`Rng` traits); verify public contracts through the public API or client. Reserve inline `#[cfg(test)]` for private algorithms and unreachable internal ceilings.
-- Verify HTTP middleware, auth precedence, and extractors on a mounted `Router` via `tower::ServiceExt::oneshot`. Verify sockets, framing, and cancellation over local loopback (`127.0.0.1:0`).
-- Verify database RLS, constraints, transactions, and broker delivery against a real local engine or pooler. Never mock internal seams or drop shared external streams.
+If the repository has `GLOSSARY.md` or ADRs for this area, match test names and assertions to the project's domain vocabulary.
 
-After a failure, check the state left for the next caller (follower departure and leader panic have different consequences in singleflight; rejected mutations must not evict warm cache entries). Never weaken assertions on RLS, DB constraints, money/overflow arithmetic, auth order, SSRF, rollback, or redaction. When uncertain, confirm that breaking the invariant turns the test red. Targeted `cargo mutants --package <pkg> --file <path>` complements phase checks.
+## Seams and Vertical Slices
 
-`tokio::time::pause()` freezes Tokio's monotonic clock. That clock can advance explicitly or automatically while real time continues independently. Auto-advance can exhaust a connection acquire timeout before real blocking I/O finishes. Wait for an observable event (`oneshot`, `watch`, `Barrier`, `Notify`), then test deadlines without wall-clock sleeps, and join test-owned tasks on exit.
+- **Pre-agree seams before writing bulk tests:** name the public seam(s) under test and what each seam catches or misses, then target testing effort at those seams rather than reaching into internals.
+- **Work in vertical slices:** write one failing test (`red`), implement the minimal behavior to pass (`green`), and repeat. Avoid horizontal slicing (dumping speculative test suites upfront before implementation behavior is concrete).
+- **Avoid the three test anti-patterns:**
+  - *Implementation-coupled:* breaks on behavior-preserving refactors because it asserts private internals or side channels.
+  - *Tautological:* recomputes expected values with the same formula as the code under test instead of an independent literal, worked example, or spec rule.
+  - *Mock drift:* fakes an HTTP, DB, or stream boundary with behavior the real dependency never produces.
 
-Filtered test commands (`cargo test <filter>`, `cargo nextest run <filter>`) can exit `0` with zero executed tests — always check executed test names and non-zero counts. `cargo nextest` and `--tests`/`--lib` skip doctests; run `cargo test --doc -p <pkg>` explicitly for `compile_fail` boundaries. For utility scripts, CI workflows, infrastructure, and test helpers, use [native validators and live runs](../engineering-craft/SKILL.md#utility-scripts-and-verification) with zero unit tests.
+## Pick the Narrowest Honest Layer
+
+| What you are verifying | Proving layer |
+| --- | --- |
+| Pure domain / state-machine logic | Direct call passing clocks, IDs, or seeds as parameters (skip mock `Clock`/`Rng` traits) |
+| Public crate contract | Integration test in `tests/` through the public API or client |
+| HTTP middleware, extractors, auth precedence | Mounted Axum `Router` via `tower::ServiceExt::oneshot` |
+| Sockets, framing, cancellation | Local loopback (`127.0.0.1:0`) |
+| DB RLS, constraints, transactions, pooling | Real local PostgreSQL engine / pooler |
+| Private algorithms or unreachable internal ceilings | Focused inline `#[cfg(test)]` unit test |
+| Compile-time misuse / typestate boundaries | `compile_fail` doctests (`cargo test --doc -p <pkg>`) |
+| Utility scripts, CI, infra, test helpers | Native validators and live runs — call the Skill tool with `"engineering-craft"` |
+
+A small local helper may hide transport boilerplate as long as it returns the real response. Respect role boundaries and file freezes.
+
+## Rust-Specific Test Invariants
+
+- **Post-failure state:** verify what the *next* caller observes after rejection, leader panic, follower departure, or rollback (e.g., rejected mutations preserve warm cache entries). Keep assertions exact on RLS, DB constraints, overflow/money arithmetic, auth order, SSRF, rollback, and redaction.
+- **`tokio::time::pause()` vs real I/O:** `pause()` freezes Tokio's monotonic clock, which can auto-advance past acquire timeouts while real blocking I/O is still running. Synchronize with observable events (`oneshot`, `watch`, `Barrier`, `Notify`) instead of wall-clock sleeps, test deadlines deterministically, and join all test-owned tasks before exiting.
+- **Zero-test and doctest traps:** filtered `cargo test <filter>` and `cargo nextest run <filter>` exit `0` even when `0` tests run — always verify executed test names and non-zero counts. `cargo nextest`, `--tests`, and `--lib` skip doctests; run `cargo test --doc -p <pkg>` explicitly for `compile_fail` checks.
+- **Mutation checks:** when uncertain a test catches a real defect, confirm breaking the invariant turns it `red`, or run targeted `cargo mutants --package <pkg> --file <path>`.
+
+## Done When
+
+- Every changed contract branch has a falsifiable test at the narrowest honest seam with independent expected values.
+- Executed test output confirms non-zero test counts (plus `cargo test --doc` when doctests apply) with zero wall-clock sleeps or weakened security/isolation assertions.

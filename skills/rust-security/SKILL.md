@@ -1,21 +1,29 @@
 ---
 name: rust-security
 description: >-
-  Rust security boundaries: fail-closed access control, JWT profile separation (RFC 8725),
-  SSRF-safe outbound HTTP, path/subprocess containment, bounded decompression, and redaction.
+  Rust trust-boundary security. Use when handling auth/JWT, dynamic outbound HTTP (SSRF),
+  untrusted paths/archives/subprocesses, or secrets.
 license: MIT OR Apache-2.0
 ---
 
 # Rust Security
 
-Trace who can obtain data or trigger an action across every trust boundary, including retries and failures. Missing, ambiguous, expired, or unparseable credentials, tenant scope, paths, or required configuration fail closed. Express eligibility with one exhaustive positive allowlist rather than a drifting denylist, and check authorization on the concrete object and action on every request.
+Trace who can read data or trigger actions across every trust boundary, including retries and failures. Fail closed on missing, ambiguous, expired, or unparseable credentials, tenant scope, paths, or required config. Express eligibility with one exhaustive positive allowlist, and check authorization on the concrete object and action on every request.
 
-**Identity.** Bind each JWT class (user session, service-to-service, webhook, OIDC) to its own verification profile pinning allowed algorithms (never `none` or symmetric/asymmetric confusion), `typ`, `iss`, `aud`, clock skew, and JWKS freshness (RFC 8725 §§3.8–3.12). Never call `jsonwebtoken::dangerous::insecure_decode*` or bypass TLS certificate verification (`rustls::*::dangerous`) on trust paths. Prove with a negative test that a valid token from one profile fails another.
+Enforce crate-level API bans (`rustls::*::dangerous`, `jsonwebtoken::dangerous::*`, unbounded `zstd`/`tar`/`lz4_flex` helpers, single-member `GzDecoder`) mechanically via `lints/clippy.toml` where configured, and uphold the invariants below in code:
 
-**Addresses and egress (SSRF).** Separate fixed trusted upstream clients from dynamic/user-supplied URL clients by type. Reject embedded userinfo, whitespace, control characters, fragments, and URLs that `cannot_be_a_base()`. After canonicalization (accounting for trailing dots on hostnames), allow only explicitly permitted schemes and addresses. Resolve DNS explicitly, validate every resolved IP — applying IPv4 policy to IPv4-mapped IPv6 (`::ffff:`) and rejecting deprecated IPv4-compatible, loopback, private, link-local, metadata, CGNAT, and translated ranges — connect directly to the validated IP to prevent DNS rebinding, and re-validate every redirect hop.
+## Trust Boundaries
 
-**Filesystem and subprocesses.** When handling untrusted workspaces, archives, or user paths, reject `..`, absolute paths, symlinks, hardlinks and device nodes. In a mutable tree, enforce containment when opening the file (e.g., `O_NOFOLLOW` / `openat` / `cap-std`) rather than relying on an earlier [canonical path check that can race (TOCTOU)](https://doc.rust-lang.org/std/fs/index.html#time-of-check-to-time-of-use-toctou). Invoke subprocesses via argument vectors (`Command::new` + `.arg`), never shell strings, keeping caller-controlled values out of option positions (`--` where supported).
+- **Identity (JWT / TLS):** bind each token class (user session, service-to-service, webhook, OIDC) to its own verification profile pinning allowed algorithms (rejecting `none` and symmetric/asymmetric confusion), `typ`, `iss`, `aud`, clock skew, and JWKS freshness (RFC 8725 §§3.8–3.12). Always verify signatures and TLS certificates on trust paths. Prove with a negative test that a valid token from one profile fails another.
+- **Outbound HTTP (SSRF):** separate fixed trusted upstream clients from dynamic/user-supplied URL clients by type. On dynamic URLs:
+  - reject embedded userinfo, whitespace, control characters, fragments, and `cannot_be_a_base()` URLs;
+  - canonicalize hostnames (accounting for trailing dots) and allow only explicitly permitted schemes and addresses;
+  - resolve DNS explicitly, validate every resolved IP (applying IPv4 policy to IPv4-mapped IPv6 `::ffff:` and rejecting deprecated IPv4-compatible, loopback, private, link-local, metadata, CGNAT, and translated ranges);
+  - connect directly to the validated IP (preventing DNS rebinding) and re-validate every redirect hop.
+- **Filesystem and subprocesses:** on untrusted workspaces, archives, or user paths, reject `..`, absolute paths, symlinks, hardlinks, and device nodes. In mutable trees, enforce containment at open time (`O_NOFOLLOW` / `openat` / `cap-std`) instead of racy [canonical path checks (TOCTOU)](https://doc.rust-lang.org/std/fs/index.html#time-of-check-to-time-of-use-toctou). Launch subprocesses strictly via `Command::new` + `.arg` (never shell strings), separating caller-controlled values from flags (`--` where supported).
+- **Amplification and decompression:** bound input bytes, nesting depth, decompressed output size, decompression window logs, worker count, and post-cancel work before spending resources. Stream decompression with explicit byte caps (use `flate2::read::MultiGzDecoder` for gzip so multi-member streams are not silently truncated).
+- **Redaction:** implement custom redacted `Debug` on types holding secrets or PII (never `#[derive(Debug)]`). Audit the full `Display` and `Error::source()` chain to logs, HTTP responses, and panic hooks so inner parser errors never leak raw untrusted values or credentials.
 
-**Failure, amplification, and redaction.** Bound input bytes, nesting depth, and decompressed size against decompression bombs (never `zstd::decode_all`, `zstd::bulk::decompress`, `tar::Archive::unpack`, or `lz4_flex::block::decompress_size_prepended`; prefer `flate2::read::MultiGzDecoder`), worker count, and post-cancel work before spending resources. Never `#[derive(Debug)]` on types holding secrets or PII. Inspect the entire error chain to logs, responses, and panic hooks: a safe outer message can still leak untrusted input via a parser's `Display` or `Error::source()`.
+## Done When
 
-Back every trust boundary with a negative test, verify non-zero executed test counts explicitly, run `cargo test --doc` for `compile_fail` boundaries, and remember that lint bans alone do not prove data safety.
+- Every touched trust boundary has a negative test with verified non-zero test counts (and `cargo test --doc` for `compile_fail` boundaries); remember that Clippy bans alone do not prove data safety.

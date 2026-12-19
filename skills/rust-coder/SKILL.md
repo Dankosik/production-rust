@@ -1,35 +1,52 @@
 ---
 name: rust-coder
 description: >-
-  Use for every Rust code change: writing, designing, or refactoring crates, public APIs, types
-  (parse-don't-validate, typestate), ownership, Error::source() chains, deep seams, Deletion Test,
-  and Edition 2024 craft.
+  Edition 2024 Rust craft. Use when writing or refactoring Rust types, boundary parsing,
+  ownership, locks, error chains, or crate APIs.
 license: MIT OR Apache-2.0
 ---
 
 # Rust Coder
 
-Write Edition 2024 Rust that a maintainer can read forward. After a call they should know what changed, what they still own, and what a failure leaves behind. Fail closed on invalid input and bound work before refining the expression. Use the simplest form that makes those guarantees clear.
+Write Edition 2024 Rust that keeps invariants, ownership, and failure outcomes explicit at the call site. Fail closed on invalid input and bound work before allocating. Keep sound existing code intact when a path match does not alter its contract.
 
-For change routing, verification tiers, and multi-phase delivery, read [routing and completion](references/pipeline.md). Work only on your assigned phase. Invoke [engineering-craft](../engineering-craft/SKILL.md) before designing a nontrivial mechanism or public boundary. Check `std`, `Cargo.toml`, and [rust-dependencies](../rust-dependencies/SKILL.md) before building a utility.
+If the repository has `GLOSSARY.md` or ADRs covering this area, match the project's domain vocabulary for types, variants, and modules.
 
-## Before editing
+## Read the Reference Matching Your Change
 
-Use project instructions and matching `rust-*` skills. Read the rules for decisions you face. Open examples only for the specific cases in the last column. A path match alone does not mean the contract is changing — keep sound code. Judge a proposed simplification by what becomes easier to verify, such as which writes precede a fallible call.
+Load only the reference whose trigger matches the boundary you are changing:
 
-| Decision | Rules | Examples |
-| --- | --- | --- |
-| Modules, wrappers, traits | [Responsibility](references/responsibility.md) | [Split borrows, crate exports](references/responsibility-examples.md) |
-| Constructors, limits, decoding, states | [Representation](references/representation.md) | [Coupled limits, swappable inputs](references/representation-examples.md) |
-| Coordination, locking, branching | [Control flow](references/deep-seams.md) | [Repeated writes and hidden effects](references/deep-seams-examples.md) |
-| Borrows, copies, task and resource lifetimes | [Ownership](references/ownership.md) | [Owned labels, permit release before first poll](references/ownership-examples.md) |
-| Names, conversions, bounds and captures | [API and traits](references/api-and-traits.md) | [Consuming calls, precise captures](references/api-and-traits-examples.md) |
-| Errors, redaction, rejected values | [Errors](references/error-chains.md) | [Broken relations and duplicate causes](references/error-chains-examples.md) |
+| When your change touches... | Read |
+| --- | --- |
+| Public types, untrusted input, limits, `serde`/DB decoding, or state enums | [Boundary types](references/representation.md) |
+| Public API signatures, traits, Edition 2024 `use<...>` captures, errors, or redaction | [Contracts and errors](references/contracts-and-errors.md) |
+| Shared state, locks, resource lifetimes, `Drop`/teardown, or visible effect order | [State and lifetimes](references/state-and-lifetimes.md) |
+| Module layout, new helpers/traits/wrappers, crate exports, or comments | [Seams and responsibility](references/responsibility.md) |
 
-## What should be visible in the code?
+## Specialist Skills
 
-- **Honest types and single ownership of invariants:** let callers see the choice they make (name distinct roles and modes; preserve ordinary `Option`s, stored booleans, and immediately unpacked pairs). Give each invariant one owner across all entry points, validate once before allocation, retain the checked value, and commit only what was validated (a valid request does not prove queue capacity after waiting for a lock).
-- **Explicit effects, ownership, and failures:** let types, ownership, and `std` enforce rules directly. Borrow for inspection and move on last use. Keep the order of validation, mutation, and publication visible. Classify closed outcomes exhaustively, preserve failure distinctions, return rejected payloads, and keep secrets out of every diagnostic.
-- **Public contract first:** place public types and signatures before private mechanics, keep `lib.rs` an index of private modules and explicit named exports, carry meaning in names/types/tests with no explanatory comments outside [Comment hygiene](references/responsibility.md#comment-hygiene), and never introduce `unwrap()`, `expect()`, or `panic!` in production libraries.
+Invoke matching specialist skills via the Skill tool (one separate call per skill) whenever the change crosses their boundary:
 
-Meet the assigned verification contract: standalone crates require `cargo fmt`, tests, and strict library Clippy with pedantic and no-panic lints.
+| Boundary touched | Skill |
+| --- | --- |
+| Nontrivial module seam, `Deletion Test`, or build/CI glue | `"engineering-craft"` |
+| Adding, upgrading, or auditing crates, features, MSRV, or edition | `"rust-dependencies"` |
+| Async `select!`, channels, timers, claims, `spawn_blocking`, or task shutdown | `"rust-tokio"` |
+| Axum routes, extractors, auth precedence, `Idempotency-Key`, SSE, or OpenAPI | `"rust-http-api"` |
+| SQLx queries, PostgreSQL transactions, RLS, pooling, or migrations | `"rust-postgres"` |
+| Auth/JWT, dynamic outbound HTTP (SSRF), untrusted paths/archives/subprocesses | `"rust-security"` |
+| Benchmarking, profiling, or hot-path memory/layout optimization | `"rust-performance"` |
+| Writing or auditing tests, doctests, or `cargo-mutants` suites | `"rust-testing"` |
+| Diagnosing failing/flaky tests, hangs, or borrow/lifetime errors | `"rust-debugging"` |
+| Independent two-axis review of a finished diff | `"rust-review"` |
+
+For high-stakes or irreversible changes needing Session 0 contract review, parallel interface design, mutation triage, and cold revision, tell the user to run `/rust-deliver`.
+
+## Mechanical Floor
+
+When the repository uses strict Clippy (`lints/lints.toml` + `lints/clippy.toml`), rely on `rustc`/`clippy` for zero-panic production paths (`unwrap`/`expect`/`panic!`), boolean parameters, and banned blocking/security calls. In unlinted repositories, keep production library paths panic-free and follow the referenced boundary rules directly.
+
+## Done When
+
+- Every touched boundary satisfies its matching reference above and any invoked specialist skill.
+- Before handing back, verify modified crates with `cargo fmt --check`, strict `cargo clippy` (pedantic and no-panic lints where configured), and non-zero executed tests covering each changed contract branch.

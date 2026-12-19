@@ -1,0 +1,3 @@
+interface:
+  display_name: "Rust Security"
+  short_description: "Fail-closed auth, JWT, SSRF, paths, and redaction"

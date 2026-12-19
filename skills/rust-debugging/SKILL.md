@@ -1,18 +1,48 @@
 ---
 name: rust-debugging
 description: >-
-  Causal Rust diagnostics: failing or flaky tests, async hangs and deadlocks, wrong responses,
-  mutation-test timeouts, borrow/lifetime traces, startup rejections, and teardown overruns.
+  Phased red-loop Rust diagnosis. Use when debugging failing/flaky tests, async hangs,
+  mutant timeouts, wrong responses, or borrow errors.
 license: MIT OR Apache-2.0
 ---
 
 # Rust Debugging
 
-Locate the earliest observable divergence between intended and actual behavior. Which single observation separates the competing explanations? Reproduce the failure at the narrowest layer that preserves its cause, changing one condition at a time.
+Follow a strict phased loop so you never guess fixes from code inspection alone. If the repository has `GLOSSARY.md` or ADRs for this area, read them for module vocabulary. Redact every secret (`<REDACTED>`) in commands, logs, and outputs.
 
-- On mutation-test timeouts, verify whether the test even started — CPU oversubscription (`-j`) or build-scheduler queuing also consumes timeout budget. Reproduce at the same scope under adequate resources before classifying a hang.
-- If work started, find the last completed event. Who holds the slot or pool connection, can the runtime poll the timer, who wakes waiters after leader cancellation or panic? Separate virtual Tokio `pause()` time from real blocking I/O. After a lost response or dropped commit, determine the actual operation outcome before retrying.
-- On startup or request failures, trace the full `Error::source()` chain and where the panic hook is installed. Preserve secret/PII redaction in every diagnostic probe. If `[profile.dev]` uses `debug = "line-tables-only"`, build into a separate target directory with full debuginfo only when stepping through locals in `lldb`/`gdb`.
-- On borrow or lifetime errors, trace the last use of each value by every owner before adding `.clone()`, `Arc`, or shared locks.
+## Phase 1: Build a Tight Red Loop
 
-Separate pre-existing baseline failures from regressions of the current change. When a hypothesis is falsified, replace it rather than stacking retries or longer sleeps. State clearly what is proven and what remains unknown. When fixing, repair the causal owner where the wrong decision is made, replay the original reproducer, keep focused product regression coverage, and remove all temporary probes.
+Do not theorize or edit production code until you have **one fast, deterministic command** that reproduces the exact reported symptom (`red`).
+
+- **Mutant timeouts:** verify the test actually started before classifying a hang — CPU oversubscription (`-j`) or build-scheduler queuing consumes timeout budget. Reproduce at the same scope under adequate resources first.
+- **Flaky / async bugs:** raise the reproduction rate (repeat loop, stress concurrency, narrow timing windows) until it fails reliably enough to debug.
+- **Blocked locally:** if you cannot build a local red loop, stop, list what you tried, and ask for the missing environment, redacted trace, or instrumentation permission.
+
+**Phase 1 done when:** one redacted command has been executed and observed failing (`red`) on the user's exact symptom.
+
+## Phase 2: Minimise and Hypothesise
+
+1. **Minimise:** cut inputs, callers, config, and steps one at a time, re-running the loop after each cut, until removing any remaining element turns the loop green. Separate pre-existing baseline failures from current regressions.
+2. **Hypothesise:** write **3–5 ranked falsifiable hypotheses** before probing or editing:
+   > `If <X> is the cause, changing <Y> will <observable prediction>.`
+3. Apply the matching Rust diagnostic lens:
+
+| Failure class | First distinction to observe |
+| --- | --- |
+| Async hang / stall | Last completed event: who holds the permit or pool slot, whether the timer is polled, who wakes waiters on leader cancel/panic; separate `tokio::time::pause()` virtual time from real blocking I/O |
+| Lost reply / dropped commit | Determine the actual server/storage outcome before retrying (see `"rust-postgres"` for `CommitUnknown`) |
+| Startup / request error | Walk the full `Error::source()` chain and panic hook installation (preserving redaction); build into a separate `--target-dir` with full debuginfo only if stepping locals in `lldb`/`gdb` |
+| Borrow / lifetime error | Trace the last use of each value across every owner before introducing `.clone()`, `Arc`, or shared locks |
+
+## Phase 3: Probe, Fix, and Lock
+
+1. **Probe one variable at a time:** tag every temporary debug log with a unique prefix (`[DEBUG-<id>]`) so cleanup is a single grep. For performance regressions, call the Skill tool with `"rust-performance"` and measure a baseline before changing code. When a hypothesis is falsified, replace it rather than stacking retries or longer sleeps.
+2. **Lock at the real seam:** turn the minimised reproducer into a failing regression test at the real public seam **before** fixing. If no honest seam exists to lock the bug down, record that architectural gap explicitly.
+3. **Fix and verify:** repair the causal owner where the wrong decision is made, watch the regression test turn green, and re-run the original un-minimised Phase 1 command.
+
+## Done When
+
+- Original un-minimised Phase 1 command is green (or blocker explicitly reported).
+- Focused regression test passes (or missing seam documented).
+- All `[DEBUG-...]` probes removed (verified via grep) and throwaway harnesses cleaned up.
+- Summary states clearly what is proven, what remains unknown, and the confirmed root cause for the commit/PR message.

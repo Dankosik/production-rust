@@ -9,7 +9,7 @@
     {
       "name": "production-rust",
       "source": "./",
-      "description": "Eleven modular Rust Edition 2024 skills for deep modules, engineering craft, honest types, dependencies, cancel-safe Tokio, HTTP/PostgreSQL/security boundaries, performance, debugging, testing, and falsification review, plus verified drop-in lint configs."
+      "description": "Twelve modular Rust Edition 2024 skills (11 model-invoked disciplines and 1 user-invoked delivery orchestrator) for deep modules, honest types, dependencies, cancel-safe Tokio, HTTP/PostgreSQL/security boundaries, performance, phased debugging, testing, and parallel two-axis falsification review, plus verified drop-in lint configs."
     }
   ]
 }

@@ -1,0 +1,3 @@
+interface:
+  display_name: "Rust PostgreSQL"
+  short_description: "SQLx transactions, RLS, pooling, and CommitUnknown"

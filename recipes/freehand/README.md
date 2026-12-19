@@ -1,6 +1,6 @@
 # Minimalist Harness Recipe (Microsoft FreeHand / Bash-First Agents)
 
-Bash-first harnesses like [FreeHand](https://github.com/microsoft/freehand) expose skills in `<skills>` as plain file paths that the model reads via shell commands. Because the model decides on its own whether to follow links inside `SKILL.md`, a tiny `AGENTS.md` note plus an optional deterministic `pre_bash`/`post_bash` hook guarantees that matching `SKILL.md` and `references/*.md` files are batch-read once before the first edit.
+Bash-first harnesses like [FreeHand](https://github.com/microsoft/freehand) expose skills in `<skills>` as plain file paths that the model reads via shell commands rather than a native Skill tool. A tiny `AGENTS.md` note plus an optional deterministic `pre_bash`/`post_bash` hook guarantees the matching `SKILL.md` entry points are batch-read before the first `.rs` or `.sql` edit without force-dumping every reference file upfront.
 
 ## 1. Install the skills
 
@@ -23,9 +23,9 @@ freehand skills
 
 ## 2. Add a minimal `AGENTS.md`
 
-Append [AGENTS.md](AGENTS.md) to `~/.freehand/AGENTS.md` (or your project's `AGENTS.md`) so the agent batch-reads matching references in a single `cat` command instead of skipping them.
+Append [AGENTS.md](AGENTS.md) to `~/.freehand/AGENTS.md` (or your project's `AGENTS.md`) so the agent reads matching skills and opens branch-specific references on demand.
 
-## 3. (Optional) Enable the deterministic pre-flight hook
+## 3. (Optional) Enable the lightweight pre-flight hook
 
 Copy [skill-preflight-hook.py](skill-preflight-hook.py) to `~/.freehand/hooks/skill-preflight-hook.py` and make it executable:
 
@@ -52,24 +52,22 @@ Register it in `~/.freehand/config.json`:
 
 How it works:
 
-- Discovers installed `production-rust` skills (`engineering-craft`, `rust-*`) dynamically from `.agents/skills`, `.freehand/skills`, and `$FREEHAND_HOME/skills` (default `~/.freehand/skills`).
-- Before the first `.rs` or `.sql` write in a session, blocks the command (exit `2`) only if the applicable `SKILL.md` / `references/*.md` files have not been read yet, printing the single batched `cat` command to load them.
+- Discovers installed `production-rust` skills dynamically from `.agents/skills`, `.freehand/skills`, and `$FREEHAND_HOME/skills` (default `~/.freehand/skills`).
+- Before the first `.rs` write, checks only that `rust-coder/SKILL.md` (plus `rust-tokio/SKILL.md` when Tokio is present and `rust-testing/SKILL.md` when editing tests) was read, leaving progressive disclosure intact for `references/*.md`. Before the first `.sql` write, requires `rust-postgres/SKILL.md` and `migrations.md`.
 - Once read, stays silent for the rest of the session. Set `PRODUCTION_RUST_SKIP_PREFLIGHT=1` to bypass for a one-off command.
 
-For a known scope the coordinator can set `PRODUCTION_RUST_REFS` **for one FreeHand process**. Use comma-separated filenames without `.md` from the [rules and examples table](../../skills/rust-coder/SKILL.md#before-editing) and the [Tokio references](../../skills/rust-tokio/SKILL.md). An example also requires its rules. For instance, `PRODUCTION_RUST_REFS=ownership,execution-lifetime` selects permit lifetime guidance even if the command never mentions Tokio. Use `mechanical` alone only for a mechanical edit such as a typo. It requires the Rust entry point without the design references.
+When a coordinator knows the exact boundary up front, it can optionally pin specific references for one process via `PRODUCTION_RUST_REFS` using comma-separated stems from [rust-coder](../../skills/rust-coder/SKILL.md#read-the-reference-matching-your-change) (`representation`, `contracts-and-errors`, `state-and-lifetimes`, `responsibility`) and [rust-tokio](../../skills/rust-tokio/SKILL.md#read-the-matching-reference-first) (`cancel-and-leases`, `execution-lifetime`), or `mechanical` for trivial edits. Never persist `PRODUCTION_RUST_REFS` globally.
 
-An unset, empty or unknown selection keeps the broad default, including all six topics and their examples. An explicit selection supersedes the manifest heuristic. Commands mentioning Tokio still trigger its skill, and test and SQL checks remain active. Reassess the scope when it changes. Read any newly relevant rules before editing, even if the hook is silent. Never persist a task selection in global configuration.
+## 4. Running Parallel Fresh Roles in FreeHand
 
-## 4. Running the Unified Pipeline in FreeHand (Zero Wrapper Scripts)
-
-Use independent sessions inside isolated clones for fresh roles. For the author's post-green audit, continue the original session. Send the verified revision and new evidence, with paths to the raw logs and any independent tests. Avoid sending the design references twice. If the harness retains prior messages, count that history in the measured input.
+Launch independent read-only or test-author roles (such as parallel `Axis 1` and `Axis 2` in [rust-review](../../skills/rust-review/SKILL.md), or `whitebox-test-author` and `mech-critic` in [rust-deliver](../../skills/rust-deliver/SKILL.md)) as clean un-forked FreeHand processes:
 
 ```bash
-# Set CLONE_A, CLONE_B, MODEL and EFFORT for the run.
+# Set WORKDIR, MODEL, and EFFORT for the run.
 (
-(cd "${CLONE_A:?}" && env -u FREEHAND_SESSION freehand --model "${MODEL:?}" --effort "${EFFORT:?}" -p - < brief_a.md > a.out 2> a.err) &
+(cd "${WORKDIR:?}" && env -u FREEHAND_SESSION freehand --model "${MODEL:?}" --effort "${EFFORT:?}" -p - < axis1_brief.md > axis1.out 2> axis1.err) &
 a=$!
-(cd "${CLONE_B:?}" && env -u FREEHAND_SESSION freehand --model "${MODEL:?}" --effort "${EFFORT:?}" -p - < brief_b.md > b.out 2> b.err) &
+(cd "${WORKDIR:?}" && env -u FREEHAND_SESSION freehand --model "${MODEL:?}" --effort "${EFFORT:?}" -p - < axis2_brief.md > axis2.out 2> axis2.err) &
 b=$!
 status=0
 wait "$a" || status=1
