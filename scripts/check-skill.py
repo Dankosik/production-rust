@@ -16,6 +16,7 @@ from typing import Any
 ALLOWED_FRONTMATTER = {
     "name",
     "description",
+    "disable-model-invocation",
     "license",
     "compatibility",
     "metadata",
@@ -148,6 +149,59 @@ def check_markdown_links(
     return linked_files
 
 
+def parse_openai_yaml(path: Path) -> dict[str, dict[str, str]]:
+    sections: dict[str, dict[str, str]] = {}
+    current: str | None = None
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        if not raw.strip() or raw.lstrip().startswith("#"):
+            continue
+        if not raw[0].isspace():
+            key, sep, val = raw.partition(":")
+            if sep and not val.strip():
+                current = key.strip()
+                sections.setdefault(current, {})
+            else:
+                current = None
+        elif current is not None:
+            key, sep, val = raw.strip().partition(":")
+            if sep:
+                sections[current][key.strip()] = val.strip().strip("\"'")
+    return sections
+
+
+def check_openai_yaml(root: Path, sdir: Path, is_user_invoked: bool, problems: list[Problem]) -> None:
+    yaml_path = sdir / "agents" / "openai.yaml"
+    if not yaml_path.is_file():
+        problems.append(Problem(rel(root, yaml_path), 1, "missing agents/openai.yaml"))
+        return
+
+    sections = parse_openai_yaml(yaml_path)
+    iface = sections.get("interface", {})
+    if not iface.get("display_name"):
+        problems.append(Problem(rel(root, yaml_path), 1, "missing interface.display_name"))
+    if not iface.get("short_description"):
+        problems.append(Problem(rel(root, yaml_path), 1, "missing interface.short_description"))
+
+    policy = sections.get("policy", {})
+    allow_implicit = policy.get("allow_implicit_invocation")
+    if is_user_invoked and allow_implicit != "false":
+        problems.append(
+            Problem(
+                rel(root, yaml_path),
+                1,
+                "user-invoked skill (disable-model-invocation: true) must set policy.allow_implicit_invocation: false",
+            )
+        )
+    elif not is_user_invoked and allow_implicit == "false":
+        problems.append(
+            Problem(
+                rel(root, yaml_path),
+                1,
+                "policy.allow_implicit_invocation: false requires disable-model-invocation: true in SKILL.md",
+            )
+        )
+
+
 def check_skills(root: Path, problems: list[Problem]) -> None:
     skills_dir = root / "skills"
     if not skills_dir.is_dir():
@@ -194,13 +248,29 @@ def check_skills(root: Path, problems: list[Problem]) -> None:
         if not meta.get("license"):
             problems.append(Problem(rel(root, skill_md), 1, "missing frontmatter 'license'"))
 
+        raw_disable = meta.get("disable-model-invocation")
+        is_user_invoked = False
+        if raw_disable is not None:
+            if raw_disable not in ("true", "false"):
+                problems.append(
+                    Problem(
+                        rel(root, skill_md),
+                        1,
+                        f"disable-model-invocation must be 'true' or 'false', got {raw_disable!r}",
+                    )
+                )
+            else:
+                is_user_invoked = raw_disable == "true"
+
+        check_openai_yaml(root, sdir, is_user_invoked, problems)
+
         body_lines = body.splitlines()
         if len(body_lines) > MAX_BODY_LINES:
             problems.append(
                 Problem(rel(root, skill_md), 1, f"SKILL.md body has {len(body_lines)} lines (> {MAX_BODY_LINES})")
             )
 
-        linked = check_markdown_links(root, skill_md, problems, contain_in=skills_dir)
+        linked = check_markdown_links(root, skill_md, problems, contain_in=sdir)
 
         refs_dir = sdir / "references"
         if refs_dir.is_dir():
@@ -215,14 +285,14 @@ def check_skills(root: Path, problems: list[Problem]) -> None:
                 reachable.add(cur)
                 if cur.is_file() and cur.suffix == ".md":
                     visited_refs.add(cur)
-                    for target in check_markdown_links(root, cur, problems, contain_in=skills_dir):
+                    for target in check_markdown_links(root, cur, problems, contain_in=sdir):
                         if target.is_relative_to(refs_root) and target not in reachable:
                             queue.append(target)
 
             for ref in sorted(refs_dir.glob("*.md")):
                 resolved_ref = ref.resolve()
                 if resolved_ref not in visited_refs:
-                    check_markdown_links(root, ref, problems, contain_in=skills_dir)
+                    check_markdown_links(root, ref, problems, contain_in=sdir)
                 if resolved_ref not in reachable:
                     problems.append(
                         Problem(

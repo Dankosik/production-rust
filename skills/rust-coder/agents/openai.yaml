@@ -1,0 +1,3 @@
+interface:
+  display_name: "Rust Coder"
+  short_description: "Edition 2024 Rust types, errors, ownership, and seams"

@@ -1,0 +1,3 @@
+interface:
+  display_name: "Rust Tokio"
+  short_description: "Cancel-safe select!, permits, locks, and shutdown"

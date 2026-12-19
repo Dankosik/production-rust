@@ -21,25 +21,25 @@ FREEHAND_HOME = Path(os.environ.get("FREEHAND_HOME") or (Path.home() / ".freehan
 STATE_DIR = FREEHAND_HOME / "hook-state"
 STATE_TTL_SECS = 14 * 86400
 CODER_TOPICS = frozenset({
-    "api-and-traits",
-    "deep-seams",
-    "error-chains",
-    "ownership",
+    "contracts-and-errors",
     "representation",
     "responsibility",
+    "state-and-lifetimes",
 })
 TOKIO_REFS = frozenset({"cancel-and-leases", "execution-lifetime"})
-EXAMPLES = {f"{topic}-examples": topic for topic in CODER_TOPICS}
 
 
 def selected_references() -> set[str] | None:
-    """Only an explicit, valid task scope can narrow the default reads."""
-    names = {s.strip() for s in os.environ.get("PRODUCTION_RUST_REFS", "").split(",")}
+    """Explicit task scope pins matching references; default keeps progressive disclosure light."""
+    raw = os.environ.get("PRODUCTION_RUST_REFS", "").strip()
+    if not raw:
+        return None
+    names = {s.strip() for s in raw.split(",") if s.strip()}
     if names == {"mechanical"}:
         return set()
-    if not names.issubset(CODER_TOPICS | TOKIO_REFS | EXAMPLES.keys()):
+    if not names.issubset(CODER_TOPICS | TOKIO_REFS):
         return None
-    return names | {EXAMPLES[name] for name in names if name in EXAMPLES}
+    return names
 
 
 HEREDOC_START_RE = re.compile(r"<<-?\s*['\"]?([A-Za-z_][A-Za-z0-9_]*)['\"]?")
@@ -206,7 +206,7 @@ def required_files_for_edit(
             refs_dir = skill_dir / "references"
             if refs_dir.is_dir():
                 for ref in sorted(refs_dir.glob("*.md")):
-                    if skill == "rust-coder" and ref.stem not in CODER_TOPICS and ref.stem not in EXAMPLES:
+                    if skill == "rust-coder" and ref.stem not in CODER_TOPICS:
                         continue
                     if selected is not None and ref.stem not in selected:
                         continue
@@ -217,9 +217,8 @@ def required_files_for_edit(
 
     if "rs" in exts:
         selected = selected_references()
-        add_skill("rust-coder", include_refs=True, selected=selected)
-        if selected is None or selected:
-            add_skill("engineering-craft")
+        coder_selected = (selected & CODER_TOPICS) if selected is not None else None
+        add_skill("rust-coder", include_refs=bool(coder_selected), selected=coder_selected)
 
         uses_tokio = "tokio" in command or bool(selected and selected & TOKIO_REFS)
         if selected is None and not uses_tokio:
@@ -233,8 +232,8 @@ def required_files_for_edit(
                     except OSError:
                         pass
         if uses_tokio:
-            tokio_scope = selected if selected and selected & TOKIO_REFS else None
-            add_skill("rust-tokio", include_refs=True, selected=tokio_scope)
+            tokio_selected = (selected & TOKIO_REFS) if (selected and selected & TOKIO_REFS) else None
+            add_skill("rust-tokio", include_refs=bool(tokio_selected), selected=tokio_selected)
 
         if re.search(r"(?:tests/|tests\.rs|_test\.rs|#\[(?:tokio::)?test)", command):
             add_skill("rust-testing")

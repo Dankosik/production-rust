@@ -1,0 +1,3 @@
+interface:
+  display_name: "Rust Dependencies"
+  short_description: "Crate selection, workspace features, MSRV, and forks"

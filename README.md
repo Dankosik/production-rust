@@ -1,11 +1,11 @@
 # Production Rust
 
-Eleven modular [Agent Skills](https://agentskills.io), verified Rust Edition 2024 references, and drop-in async-safe lint configs for **production Rust systems and backend engineering**.
+Twelve modular [Agent Skills](https://agentskills.io) (11 model-invoked domain disciplines and 1 user-invoked delivery orchestrator), verified Rust Edition 2024 references, and drop-in async-safe lint configs for **production Rust systems and backend engineering**.
 
-Built for the hard invariants that textbooks and generic style guides skip: deep modules readable by human engineers six months later (neither code-golf nor boilerplate ceremony), Deletion Test & Native-First engineering craft, honest types across every construction path, cancel-safe Tokio `select!` loops and pre-commit fencing, safe HTTP/PostgreSQL/security/dependency boundaries, falsifiable testing (Mutation Mental Test), and independent two-axis code review.
+Built for the hard invariants that textbooks and generic style guides skip: deep modules readable by human engineers six months later, Deletion Test & Native-First engineering craft, honest types across every construction path, cancel-safe Tokio `select!` loops and pre-commit fencing, safe HTTP/PostgreSQL/security/dependency boundaries, falsifiable testing (Mutation Mental Test), phased red-loop debugging, and parallel independent two-axis code review.
 
-- **Works across AI coding harnesses:** Claude Code, OpenAI Codex, Cursor, GitHub Copilot, Gemini CLI, Antigravity, and Microsoft FreeHand.
-- **Low always-loaded context load:** eleven orthogonal, decision-routed skills with explicit pre-edit reference links and tables so even bash-first harnesses batch-read matching references in one turn.
+- **Works across AI coding harnesses:** Claude Code, OpenAI Codex (`agents/openai.yaml`), Cursor, GitHub Copilot, Gemini CLI, Antigravity, and Microsoft FreeHand.
+- **Low always-loaded context load:** sharp branch-triggered context pointers on the 11 model-invoked skills, zero context load on the user-invoked `/rust-deliver` orchestrator, and self-contained skills with zero cross-skill relative paths so standalone installs never break.
 - **Mechanically verified in CI:** fenced Rust examples in the skills and this README compile on **Rust Edition 2024**. Positive examples pass strict `clippy::pedantic`. [Lint fixtures](lints/check/src/lib.rs) exercise selected diagnostics on stable Rust.
 
 ## What It Changes
@@ -155,34 +155,42 @@ cp -R production-rust/skills/* .agents/skills/
 
 See [recipes/freehand/README.md](recipes/freehand/README.md) for a minimal `AGENTS.md` and an optional universal `pre_bash`/`post_bash` hook that ensures matching `SKILL.md` and `references/*.md` files are batch-read before the first `.rs` or `.sql` edit.
 
-### Proportional Rust Workflow (Harness-Native & Share-Nothing)
+### Proportional Rust Delivery (`/rust-deliver`, User-Invoked)
 
-[pipeline.md](skills/rust-coder/references/pipeline.md) matches process rigor to stakes — without Python wrapper scripts that spawn agents from inside agents:
+[rust-deliver](skills/rust-deliver/SKILL.md) carries `disable-model-invocation: true` (and `policy.allow_implicit_invocation: false` in [agents/openai.yaml](skills/rust-deliver/agents/openai.yaml)) so multi-phase orchestration spends **zero** always-loaded context load until you invoke it:
 
-- **Small mechanical edit:** implement, get green (`cargo fmt`, strict `clippy`, tests), and verify affected checks.
-- **Standard substantive change (default):** settle public/wire contracts first when costly to reverse (optional [api-architect.md](skills/rust-coder/references/api-architect.md) + [api-critic.md](skills/rust-coder/references/api-critic.md)), implement with falsifiable tests, run both [in-session audit steps](skills/rust-coder/references/post-green-audit.md), and add targeted [mutation triage](skills/rust-coder/references/mutation-triage.md) or [independent review](skills/rust-review/SKILL.md) proportional to risk.
-- **High-stakes / irreversible seam or explicit multi-branch delivery:** run the full share-nothing workflow in [implementation.md](skills/rust-coder/references/implementation.md) using native harness subagents, isolated clones (`git clone --local` or native `workspace: "branch"`, retired with `rm -rf`), and deterministic verifiers (`cargo fmt`, `clippy`, `cargo-mutants` via `lints/mutants.toml`, and freeze checks):
-  1. **Contract Baseline (Session 0 when public API changes):** draft a `cargo check`-green `todo!()` surface ([api-architect.md](skills/rust-coder/references/api-architect.md)), pass it through one fresh read-only [api-critic.md](skills/rust-coder/references/api-critic.md), and commit the skeleton.
-  2. **Parallel Isolated-Clone Branches (or Single-Branch B when one natural design exists):** when there is a genuine, load-bearing internal design trade-off, run **Branch A** (integrated `S1` + fresh [mech-critic.md](skills/rust-coder/references/mech-critic.md)) and **Branch B** (`Impl-First` `src/` -> parallel fresh [whitebox-test-author.md](skills/rust-coder/references/whitebox-test-author.md) under prod-freeze || fresh `mech-critic.md` -> unified repair) concurrently in separate isolated clones, cross-test both directions in throwaway copies, and synthesize via one fresh read-only [design-synthesizer.md](skills/rust-coder/references/design-synthesizer.md). When only one natural internal design exists, run [single-branch B](skills/rust-coder/references/implementation.md#implementation-choice) without manufacturing artificial opposing stances.
-  3. **Mutation Triage -> Cold Revision -> Independent Review:** run diff-scoped `cargo-mutants` under [mutation-triage.md](skills/rust-coder/references/mutation-triage.md), spawn a fresh cold [revision-pass.md](skills/rust-coder/references/revision-pass.md) under test-freeze, and finish with independent two-axis [rust-review](skills/rust-review/SKILL.md).
-
-The [full workflow](skills/rust-coder/references/implementation.md) stays closed unless triggered, and the [decision table](skills/rust-coder/SKILL.md#before-editing) separates the rules from the compilable examples.
+- **Small mechanical edit:** implement directly, get green (`cargo fmt`, strict `clippy`, non-zero tests), and verify affected checks.
+- **Standard substantive change (default):** implement with `rust-coder` + matching specialist skills and falsifiable tests (`rust-testing`), settle costly public/wire contracts first via [contract-skeleton.md](skills/rust-deliver/references/contract-skeleton.md) + cold [api-critic.md](skills/rust-deliver/references/api-critic.md), self-falsify risk boundaries, and finish with parallel two-axis [rust-review](skills/rust-review/SKILL.md).
+- **High-stakes / irreversible seam:** run the phased workflow in [rust-deliver](skills/rust-deliver/SKILL.md) using native harness subagents (every subagent started with a fresh context window):
+  1. **Interface Exploration & Contract Baseline:** explore radically different interfaces via parallel fresh subagents ([design-it-twice.md](skills/rust-deliver/references/design-it-twice.md)), then freeze a `cargo check`-green `todo!()` surface ([contract-skeleton.md](skills/rust-deliver/references/contract-skeleton.md)) audited by one fresh read-only [api-critic.md](skills/rust-deliver/references/api-critic.md).
+  2. **Implementation + Parallel Independent Critique:** implement once against the frozen contract (`impl_sha`), then run a fresh [whitebox-test-author.md](skills/rust-deliver/references/whitebox-test-author.md) (under prod-freeze) || fresh read-only [mech-critic.md](skills/rust-deliver/references/mech-critic.md) in parallel and repair in one pass.
+  3. **Mutation Triage -> Cold Revision -> Parallel Two-Axis Review:** run diff-scoped `cargo-mutants` ([mutation-triage.md](skills/rust-deliver/references/mutation-triage.md)), spawn one fresh [revision-pass.md](skills/rust-deliver/references/revision-pass.md) under test-freeze, and finish with parallel two-axis [rust-review](skills/rust-review/SKILL.md).
 
 ## Skills Included
 
+Skills split on invocation mode: **Model-invoked** skills hold reusable domain disciplines and review (activated automatically by the agent or explicitly by you); **User-invoked** skills orchestrate multi-phase workflows with zero always-loaded context cost.
+
+### Model-Invoked (Domain Disciplines & Review)
+
 | Skill | Focus | Progressive-Disclosure References |
 | --- | --- | --- |
-| [engineering-craft](skills/engineering-craft/SKILL.md) | Deep-module design vocabulary, Native-First leverage, Deletion Test, Design It Twice, native validators over wrapper scripts or harness unit tests | — |
-| [rust-coder](skills/rust-coder/SKILL.md) | Bounded decoding, honest types, deep seams, Deletion Test, lifetime-matched ownership, error chains, proportional tiered workflow, Session 0 API architect & cold critics, mechanical mutation triage, Design-It-Twice synthesis, post-green audit & cold revision | [pipeline](skills/rust-coder/references/pipeline.md), [implementation](skills/rust-coder/references/implementation.md), [representation](skills/rust-coder/references/representation.md), [ownership](skills/rust-coder/references/ownership.md), [deep-seams](skills/rust-coder/references/deep-seams.md), [api-and-traits](skills/rust-coder/references/api-and-traits.md), [error-chains](skills/rust-coder/references/error-chains.md), [responsibility](skills/rust-coder/references/responsibility.md), [api-architect](skills/rust-coder/references/api-architect.md), [api-critic](skills/rust-coder/references/api-critic.md), [mech-critic](skills/rust-coder/references/mech-critic.md), [mutation-triage](skills/rust-coder/references/mutation-triage.md), [whitebox-test-author](skills/rust-coder/references/whitebox-test-author.md), [design-synthesizer](skills/rust-coder/references/design-synthesizer.md), [post-green-audit](skills/rust-coder/references/post-green-audit.md), [revision-pass](skills/rust-coder/references/revision-pass.md) |
-| [rust-dependencies](skills/rust-dependencies/SKILL.md) | Crate selection, `std` replacements, `[workspace.dependencies]`, minimal features, coupled families, `vendor/PATCHES.md`, toolchain/MSRV/edition alignment | — |
-| [rust-tokio](skills/rust-tokio/SKILL.md) | Cancel-safe `select!`, pinned clamped timers, `mpsc::reserve()`, pre-commit fencing, `DropGuard`, `OwnedSemaphorePermit` | [cancel-and-leases](skills/rust-tokio/references/cancel-and-leases.md), [execution-lifetime](skills/rust-tokio/references/execution-lifetime.md) |
-| [rust-http-api](skills/rust-http-api/SKILL.md) | Axum `FromRequestParts` auth-before-decode (`401` before `400`/`422`), SSE permit custody, `Idempotency-Key`, RFC 9457 | — |
+| [engineering-craft](skills/engineering-craft/SKILL.md) | Deep-module design vocabulary, Native-First leverage, Deletion Test, Design It Twice, and native validators over wrapper scripts or glue unit tests | — |
+| [rust-coder](skills/rust-coder/SKILL.md) | Edition 2024 Rust craft: parse-don't-validate, bounded decoding, RPIT `use<...>`, modular `Error::source()` chains, lock hygiene, visible effects, and comment hygiene | [representation](skills/rust-coder/references/representation.md), [contracts-and-errors](skills/rust-coder/references/contracts-and-errors.md), [state-and-lifetimes](skills/rust-coder/references/state-and-lifetimes.md), [responsibility](skills/rust-coder/references/responsibility.md) |
+| [rust-dependencies](skills/rust-dependencies/SKILL.md) | Crate selection, `std` MSRV replacements, `[workspace.dependencies]`, minimal features, coupled families, `vendor/PATCHES.md`, toolchain/MSRV/edition alignment | — |
+| [rust-tokio](skills/rust-tokio/SKILL.md) | Cancel-safe `select!`, pinned clamped timers, `mpsc::reserve()`, claims & `DropGuard`, `OwnedSemaphorePermit` custody, bounded fan-out, shutdown | [cancel-and-leases](skills/rust-tokio/references/cancel-and-leases.md), [execution-lifetime](skills/rust-tokio/references/execution-lifetime.md) |
+| [rust-http-api](skills/rust-http-api/SKILL.md) | Axum `FromRequestParts` auth-before-decode (`401` before `400`/`422`), outer `Router::layer`, SSE permit custody, `Idempotency-Key`, RFC 9457 | — |
 | [rust-postgres](skills/rust-postgres/SKILL.md) | Zero I/O inside transactions, Type-State RLS scopes, `CommitUnknown` recovery, PgBouncer/Odyssey pooling, zero-downtime migrations | [migrations](skills/rust-postgres/references/migrations.md) |
-| [rust-security](skills/rust-security/SKILL.md) | Fail-closed auth, JWT profile separation (RFC 8725), SSRF egress split, path/subprocess containment, bounded decompression, `Error::source()` redaction | — |
-| [rust-performance](skills/rust-performance/SKILL.md) | Comparable release measurement, monomorphization outlining, hit-heavy lookups, boxing cold variants, `BufWriter` flushing | [hot-path-idioms](skills/rust-performance/references/hot-path-idioms.md) |
-| [rust-testing](skills/rust-testing/SKILL.md) | Minimal proving layers, Mutation Mental Test, `compile_fail` doctests, paused Tokio time vs real I/O, deterministic sync | — |
-| [rust-debugging](skills/rust-debugging/SKILL.md) | Causal diagnosis, smallest reproducers, mutant timeout triage, async stall hypotheses, borrow/lifetime tracing | — |
-| [rust-review](skills/rust-review/SKILL.md) | Independent two-axis falsification review in fresh read-only context (`PASS`/`FAIL`/`NEEDS_PARENT` verdict) | — |
+| [rust-security](skills/rust-security/SKILL.md) | Fail-closed auth, JWT profile separation (RFC 8725), SSRF egress split, `openat`/`O_NOFOLLOW` containment, bounded decompression, `Error::source()` redaction | — |
+| [rust-performance](skills/rust-performance/SKILL.md) | Measurement-gated release profiling, `VmRSS` vs `RssAnon`, monomorphization outlining, hit-heavy lookups, boxing cold variants, `BufWriter` flushing | [hot-path-idioms](skills/rust-performance/references/hot-path-idioms.md) |
+| [rust-testing](skills/rust-testing/SKILL.md) | Pre-agreed seams, vertical slices, Mutation Mental Test, Mock Drift prevention, `compile_fail` doctests, paused Tokio time vs real I/O, `nextest` traps | — |
+| [rust-debugging](skills/rust-debugging/SKILL.md) | Phased red-loop diagnosis: tight red repro gate, minimisation, 3–5 falsifiable hypotheses, tagged `[DEBUG-...]` probes, mutant timeout isolation, seam regression | — |
+| [rust-review](skills/rust-review/SKILL.md) | Parallel two-axis falsification review in fresh read-only context windows (`Axis 1` Spec/Tests \|\| `Axis 2` Invariants/Seams; `PASS`/`FAIL`/`NEEDS_PARENT`) | — |
+
+### User-Invoked (Delivery Orchestrator)
+
+| Skill | Focus | Progressive-Disclosure References |
+| --- | --- | --- |
+| [rust-deliver](skills/rust-deliver/SKILL.md) | Multi-phase delivery for substantive or irreversible Rust changes: Design It Twice, Session 0 skeleton + cold API critique, prod-freeze white-box tests \|\| mechanism critique, mutation triage, cold revision, and `rust-review` | [design-it-twice](skills/rust-deliver/references/design-it-twice.md), [contract-skeleton](skills/rust-deliver/references/contract-skeleton.md), [api-critic](skills/rust-deliver/references/api-critic.md), [whitebox-test-author](skills/rust-deliver/references/whitebox-test-author.md), [mech-critic](skills/rust-deliver/references/mech-critic.md), [mutation-triage](skills/rust-deliver/references/mutation-triage.md), [revision-pass](skills/rust-deliver/references/revision-pass.md) |
 
 ## Drop-In Mechanical Floor (`lints/`)
 

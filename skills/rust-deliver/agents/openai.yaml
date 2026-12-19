@@ -1,0 +1,5 @@
+interface:
+  display_name: "Rust Deliver"
+  short_description: "Multi-phase workflow for high-stakes Rust changes"
+policy:
+  allow_implicit_invocation: false

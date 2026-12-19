@@ -1,0 +1,3 @@
+interface:
+  display_name: "Rust HTTP API"
+  short_description: "Axum auth precedence, RFC 9457, idempotency, and SSE"

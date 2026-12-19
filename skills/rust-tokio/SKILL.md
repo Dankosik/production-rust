@@ -1,21 +1,32 @@
 ---
 name: rust-tokio
 description: >-
-  Tokio async cancellation and ownership: select!, mpsc::reserve(), pinned timers, locks,
-  singleflight/claims, spawn_blocking permit custody, bounded fan-out, and task shutdown.
+  Cancel-safe Tokio concurrency. Use when writing select! loops, channels, timers, async
+  locks, claims, spawn_blocking, or task shutdown.
 license: MIT OR Apache-2.0
 ---
 
 # Rust Tokio
 
-When can the next unit of work be accepted? Who can still write or publish a result after the caller cancels? A refactor must preserve both answers.
+Every async change must preserve two answers: *when may the next unit of work be accepted?* and *who can still write or publish a result after the caller cancels?*
 
-**Admission.** Bound work before launching it. Move blocking and CPU-heavy operations — synchronous I/O, `Condvar` waits, heavy compute — off async worker threads to prevent executor starvation. For `spawn_blocking` and work that can outlive the caller, read [execution lifetime](references/execution-lifetime.md) first: compute completion and permission to start the next job can occur at different moments.
+## Read the Matching Reference First
 
-**Shared state.** When writes serialize behind an exclusive lock, wait your turn before acquiring a shared pool connection whenever possible. Recheck admission, cache state, and epoch after waiting. The moment other tasks can observe a claimed key or singleflight slot, arm RAII / `DropGuard` release on cancel or unwind — even before the task's first poll. On failure, cancellation, or unwind, retire only the claim you still own and give waiting followers either a terminal outcome or a clean retry. For database writes, also consult [rust-postgres](../rust-postgres/SKILL.md).
+| When your change touches... | Read |
+| --- | --- |
+| `select!`, channels (`mpsc::reserve`), pinned timers, claims, `DropGuard`, or `Notify`/`watch` wakeups | [Cancellation and leases](references/cancel-and-leases.md) |
+| `spawn_blocking`, `OwnedSemaphorePermit`, or background work outliving the caller | [Execution lifetime](references/execution-lifetime.md) |
+| Database writes, pool connections, or `CommitUnknown` recovery | Call the Skill tool with `"rust-postgres"` |
 
-Preserve transition integrity. Separate dropping retired buffers and waking waiters (`Notify`, `watch`, `oneshot`, `Semaphore::close`) from the critical section. Never suspend with a broken invariant or await shared shutdown while holding a mutex. Recover a poisoned `std::sync::Mutex` only if invariants survive unwind. Use `Relaxed` for independent counters, `Release`/`Acquire` to publish related state, and `SeqCst` only when multiple atomics require a single global order.
+## Core Runtime Invariants
 
-**Waiting.** For `select!`, channels, timers, claims, and wakeups, read the matching section of [cancellation and leases](references/cancel-and-leases.md). Cap consecutive ready-event drains so timers and shutdown still run.
+- **Admission and blocking isolation:** bound work before launching it. Move synchronous I/O, `Condvar` waits, and CPU-heavy work off async worker threads (also enforced mechanically by `lints/clippy.toml`).
+- **Lock and pool ordering:** wait behind serialized exclusive locks before acquiring a shared pool connection whenever possible. Recheck admission, cache state, and epoch after waiting.
+- **Claim lifecycle:** the instant other tasks can observe a claimed key or singleflight slot, arm RAII / `DropGuard` cleanup — before the task's first poll. On failure, cancel, or unwind, retire only the claim this task still owns and give waiting followers either a terminal outcome or a clean retry.
+- **Critical-section hygiene:** move retired buffers and waiter wakeups (`Notify`, `watch`, `oneshot`, `Semaphore::close`) outside the lock. Keep invariants intact across every `.await`, never await shared shutdown while holding a mutex, and recover a poisoned `std::sync::Mutex` only when invariants survive unwind.
+- **Atomics:** use `Relaxed` for independent counters, `Release`/`Acquire` to publish related state, and `SeqCst` only when multiple atomics require one global order.
+- **Bounded tasks and drains:** cap consecutive ready-event drains so timers and shutdown still run. Bound concurrent tasks before spawning (`buffer_unordered(limit)` with `limit >= 1` — `0` is unbounded — or `JoinSet` + `Semaphore`), reap completions continuously, distinguish unexpected worker exit/panic from requested shutdown, and stop or join task producers before `TaskTracker::close()`.
 
-**Tasks.** Bound concurrent tasks before spawning (`buffer_unordered(limit)` with `limit >= 1`, never `0`, or `JoinSet` + `Semaphore`). Reap completions continuously. Distinguish unexpected worker exit or panic from requested shutdown. Stop or join task producers before calling `TaskTracker::close()`.
+## Done When
+
+- Every touched `select!`, timer, permit, claim, and shutdown path is cancel-safe, preserves permit custody across abandon/unwind, and has deterministic tests covering pre-first-poll cancel or teardown where applicable.

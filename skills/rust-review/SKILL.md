@@ -1,45 +1,64 @@
 ---
 name: rust-review
 description: >-
-  Review or audit a Rust PR, diff, crate, or module independently on two axes: Axis 1 spec and
-  test falsifiability (Mutation Mental Test); Axis 2 production invariants, Deletion Test, and
-  deep seams.
+  Parallel two-axis Rust falsification review. Use when reviewing a Rust PR, diff, crate,
+  or module for spec/test gaps and invariants.
 license: MIT OR Apache-2.0
 ---
 
 # Rust Falsification Review
 
-Perform an independent, read-only, two-axis falsification review of a fixed diff, design, or standalone Rust module against [rust-coder](../rust-coder/SKILL.md), [engineering-craft](../engineering-craft/SKILL.md), and the specialist `rust-*` skills matching the touched risk. Do not edit files, and do not run speculative exploratory builds when a defect is already proven in source.
+Perform an independent, read-only, two-axis review of a fixed Rust diff, PR, crate, or module:
 
-## Independence Rules
+- **Axis 1 — Spec & Test Falsifiability:** does the change fulfill the contract and fail under mutations?
+- **Axis 2 — Production Invariants & Seam Depth:** does it hold real runtime/boundary invariants and pass the `Deletion Test`?
 
-1. **Fresh read-only context:** give the reviewer only the fixed diff or module, file paths, original goal/contract, and raw verification receipts — never the author's rationale or self-review.
-2. **Unmerged axes:** publish `## Axis 1` and `## Axis 2` separately without collapsing or re-ranking across them.
-3. **Refutation bar:** reproduce every finding in code (`red`) before editing and verify the fix against the Deletion Test; refute false positives with direct code evidence. Treat `PASS` (zero blocking findings) as a complete, high-value outcome.
+Run both axes as **parallel read-only subagents, each started with a fresh context window** (do not fork the parent conversation, and never pass author rationale or self-review). If the harness cannot spawn subagents, execute Axis 1 and Axis 2 as two strictly separate passes without merging or cross-ranking.
 
-## Audit Order
+## 1. Prepare Scope (Coordinator)
 
-1. **Read alongside real callers:** never judge an isolated hunk in a vacuum; trace reachable failure paths, resource ownership, and brittle seams through actual call sites.
-2. **Inspect behind the public seam:** check *every* construction path (`Deserialize`, DB decoders, `From`/`TryFrom`, field visibility — can any path bypass an invariant?), borrowed vs owned parameters per call, exhaustive `match` where a new variant needs a decision, and whether `std` or an existing crate already owns the utility ([rust-dependencies](../rust-dependencies/SKILL.md)).
+1. Pin the fixed diff or target module and confirm it is non-empty (`git diff --merge-base <base>` + untracked files, or the target crate paths).
+2. Gather only primary sources: the original spec/contract, file paths, raw verification receipts (exact commands + outputs), and any repo `CODING_STANDARDS.md`, `GLOSSARY.md`, or ADRs.
+3. Map which specialist skills the touched diff activates so Axis 2 loads only what applies:
+   - Async/locks/channels/timers → `"rust-tokio"`
+   - Axum/HTTP/extractors/SSE/OpenAPI → `"rust-http-api"`
+   - SQLx/Postgres/RLS/migrations → `"rust-postgres"`
+   - Auth/JWT/SSRF/paths/archives/subprocesses/secrets → `"rust-security"`
+   - Dependencies/`Cargo.toml`/MSRV → `"rust-dependencies"`
+   - Profiling/hot-path optimizations → `"rust-performance"`
 
-## Axis 1 — Spec and Test Falsifiability
+## 2. Spawn Both Axes in Parallel
 
-- Missed requirements, scope drift, silent error swallowing (`let _ =`, discarded `Result`), or broken `Producer <-> Pipeline <-> Consumer` parity across types, routes, schemas, and metrics.
-- **Mutation Mental Test:** inverting or deleting each guarded branch must break a test. Require independent expected values, no mocking of the tested boundary, no wall-clock sleeps, no weakened security or isolation assertions, and verified non-zero executed test counts.
+Give every subagent **a fresh context window** and stay read-only (no edits; no exploratory builds when a defect is already proven in source).
 
-## Axis 2 — Production Invariants and Seam Depth
+### Axis 1 Subagent — Spec & Test Falsifiability
 
-Apply the boundary probes relevant to the touched diff:
+Pass the diff/paths, spec/contract, and raw verification receipts. Brief:
+- Check missed requirements, scope drift, silent error swallowing (`let _ =`, discarded `Result`), and broken `Producer <-> Pipeline <-> Consumer` parity across types, routes, schemas, and metrics.
+- Apply the **Mutation Mental Test** (call the Skill tool with `"rust-testing"` when auditing test strategy): inverting or deleting each guarded branch must break a test. Require independent expected values, real boundary testing (no mocking the boundary under test or mock drift), deterministic synchronization, intact security/isolation assertions, and verified non-zero executed test counts (plus `cargo test --doc` for `compile_fail` boundaries).
+- Quote the spec or contract line for each finding.
 
-- **HTTP & security:** mounted-route auth precedence (`401` ahead of `400`/`422`, and `404`/`405` where contracted), one positive allowlist vs drifting denylists, `Idempotency-Key` `422`/`409` without spurious warm-cache eviction, and secret/PII redaction across `Display`, `Debug`, and `Error::source()`.
-- **Async, DB & locks:** zero external I/O inside open transactions, `CommitUnknown` / dropped `tx.commit().await` reconciliation, cancel-safety and unwind cleanup across `.await`, unlock-before-drop and unlock-before-wake (`Notify`/`watch`/`oneshot`), no shared pool slot held while waiting on an exclusive lock, recheck preconditions after waiting, and bounded ready-event drains.
-- **Boundary & representation:** no allocation before validation, honest `C-CONV`/consuming names, no positional tuples or boolean blindness with impossible states, no hidden mutations in predicates/`.and_then()`/`Drop`, sibling paths (`PUT`/`DELETE`, `recover`/`scan`) sharing one pipeline, no leaked driver errors, and zero residue when replacing old code.
-- **Mandatory Axis 2 question:** *who now has to know step order, cancellation, and recovery, and across how many callers is that knowledge duplicated?* Flag `Middle Man` (Deletion Test), `Divergent Change`, `Shotgun Surgery`, multiple owners of one rule, speculative boilerplate, prohibited comments ([Comment hygiene](../rust-coder/references/responsibility.md#comment-hygiene)), and scripts-on-scripts or unit/mock tests on utility scripts, CI, infrastructure, or test helpers ([engineering-craft](../engineering-craft/SKILL.md#utility-scripts-and-verification)).
+### Axis 2 Subagent — Production Invariants & Seam Depth
 
-For a duplication finding, identify the contract requiring both paths to change together and what a maintainer could miss by editing just one; similar code can serve independent policies.
+Pass the diff/paths, repo standards/`GLOSSARY.md`/ADRs, and the matched specialist skill list from step 1. Brief:
+- Call the Skill tool separately for `"rust-coder"`, `"engineering-craft"`, and each matched specialist skill from step 1.
+- **Read alongside real callers:** trace reachable failure paths, resource ownership, and brittle seams through actual call sites.
+- **Inspect behind the public seam:** verify every construction path (`Deserialize`, DB decoders, `From`/`TryFrom`, field visibility) preserves invariants, check exhaustive `match` on closed outcomes, and check `std`/existing dependencies before keeping custom utilities.
+- **Answer the mandatory Axis 2 question:** *who now has to know step order, cancellation, and recovery, and across how many callers is that knowledge duplicated?*
+- Flag `Deletion Test` / `Middle Man` wrappers, `Divergent Change`, `Shotgun Surgery`, multiple owners of one rule, speculative generality, comment-hygiene violations (`rust-coder` `references/responsibility.md`), and glue/script unit-test violations (`engineering-craft`).
+- **Judgement rules:** documented repo standards override skill defaults; skip anything `rustc`, `clippy`, or `rustfmt` already enforces mechanically; for duplication findings, identify the shared contract requiring both paths to change together.
 
-## Verdict
+## 3. Aggregate and Issue Verdict
 
-- **`Blocking`:** `<file>:<line>` + reachable counterexample (or two independently edited copies of one rule) + minimal compilable fix. Omit cosmetic preferences owned by `rustfmt` / `clippy`.
+Present `## Axis 1` and `## Axis 2` side-by-side without collapsing or cross-ranking findings between them. Within each axis, separate:
+
+- **`Blocking`:** `<file>:<line>` + reachable counterexample (or two independently edited copies of one rule) + minimal compilable fix.
 - **`Advisory`:** non-blocking improvements kept separate from blockers.
-- End with exactly one verdict: **`PASS`** (`0` Blocking findings and sufficient evidence), **`FAIL`** (`>= 1` anchored Blocking finding), or **`NEEDS_PARENT`** (missing spec, policy, or authority — name the decision owner). Mark unrun checks `pending CI`.
+
+Apply the **refutation bar** when acting on results: reproduce every confirmed finding `red` before editing and refute false positives with direct code evidence. End with exactly one verdict:
+
+- **`PASS`** — `0` Blocking findings across both axes and sufficient evidence (a complete, high-value outcome).
+- **`FAIL`** — `>= 1` anchored Blocking finding.
+- **`NEEDS_PARENT`** — missing spec, policy, or authority (name the decision owner).
+
+Mark unexecuted checks `pending CI`.

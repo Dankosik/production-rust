@@ -1,0 +1,3 @@
+interface:
+  display_name: "Rust Review"
+  short_description: "Parallel two-axis falsification review for Rust diffs"

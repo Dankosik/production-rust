@@ -1,0 +1,3 @@
+interface:
+  display_name: "Rust Debugging"
+  short_description: "Phased red-loop diagnosis for Rust bugs and hangs"

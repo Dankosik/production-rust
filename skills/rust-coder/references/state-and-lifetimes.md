@@ -1,0 +1,23 @@
+# Shared State, Locks, Resource Lifetimes, and Visible Effects
+
+For Tokio `select!`, channel permits, pinned timers, singleflight claims, and `spawn_blocking` permit custody, call the Skill tool with `"rust-tokio"`.
+
+## Visible Transitions and Sans-IO
+
+- **Show transition order at the coordinator:** put each state mutation next to the invariant it governs, keeping an operation's payload, quota/accounting charge, and retry state together. When two paths owe different cleanup after a failed handoff, keep that distinction visible instead of merging them behind a flag.
+- **Explicit side effects:** place required calls and writes outside predicates, `.and_then()` chains, and `Drop` — never publish success from `Drop`. Compute values before writing once when ordering permits; write earlier when a later failure must leave prior progress visible.
+- **Sans-IO core:** separate pure state transitions from clocks, RNG, and I/O by passing time/IDs/seeds as parameters when deterministic unit testing matters.
+
+## Lock Hygiene (Single Source of Truth)
+
+- **Recheck under the lock:** validate eligibility, deadlines, capacity, epochs, and shutdown under the same critical section that claims work (preventing TOCTOU drift). Fix barrier or drain targets at creation so new arrivals cannot starve an in-progress barrier.
+- **Keep critical sections short and pure:** prepare fallible work before locking; move retired buffers and wakeup channels (`Notify`, `watch`, `oneshot`, `Semaphore::close`) out of the critical section and drop/wake them **after unlocking**.
+- **Edition 2024 scrutinee drop order:** temporary lifetime extension in an [`if let` / `match` scrutinee](https://doc.rust-lang.org/edition-guide/rust-2024/temporary-if-let-scope.html) can hold a temporary lock guard across the entire branch. Extract owned data in a separate `let` statement before `.await`.
+
+## Ownership, Permits, and Teardown
+
+- **Arm release guards before scheduling:** move capacity permits or `DropGuard` into the task/future before scheduling so cancellation before the first poll still releases capacity. Keep `take`/`replace` replacements valid on every exit path.
+- **Explicit teardown semantics:** specify whether `Drop` seals admission, aborts active work, or requires explicit async close (offer explicit async close whenever teardown can fail or suspend). Use `std::mem::DropGuard` (or a small RAII guard) when normal completion and abandonment differ.
+- **Sharing and monomorphization:** borrow disjoint fields directly (split borrows) under `&mut self` or one lock; use `Arc<str>` or compact handles for validated IDs shared across snapshots/tasks; outline `impl AsRef<Path>` boundaries to a concrete `&Path` inner function when generic fan-out inflates binary size.
+
+Sources: [Rust Edition 2024 `if let` Temporary Scope](https://doc.rust-lang.org/edition-guide/rust-2024/temporary-if-let-scope.html), [Mara Bos, *Rust Atomics and Locks* (Ch. 1)](https://marabos.nl/atomics/), [Thomas Eizinger, *sans-IO in Rust*](https://www.firezone.dev/blog/sans-io).
