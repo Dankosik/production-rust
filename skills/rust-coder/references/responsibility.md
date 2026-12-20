@@ -52,12 +52,10 @@ impl Report {
 
 ## Comment Hygiene (Single Source of Truth)
 
-Carry invariants, units, ownership, and failure contracts in types, names, assertions, and tests (including tests pinning any deviation from `std` or a dependency). Write comments strictly for three purposes:
+Carry invariants, units, ownership, and failure contracts in types, names, assertions, and tests. Pin deliberate deviations from `std` or a dependency with tests.
 
-1. **User- or operator-facing docs:** `utoipa`/OpenAPI descriptions, `clap` CLI help, public crate rustdoc, and operator config notes.
-2. **Irreducible non-local constraints:** a one-line link to an external constraint (RFC section, provider limit, upstream issue) or a one-line concurrency/ordering invariant (lock order, `Ordering::Release`/`Acquire` pairing, cancel-safety) that types and tests cannot encode.
-3. **Mechanical contracts:** `// SAFETY:` on `unsafe`, `#[expect(lint, reason = "...")]`, and tool directives.
+Keep a concise rationale where a future maintainer could undo a non-obvious decision. Explain the constraint or trade-off behind a deliberate copy, compatibility choice, or ordering requirement. Link the external rule when it matters. Remove commented-out code and narration that repeats the implementation.
 
-Delete commented-out code and explanatory prose comments (`//`, `///`, `//!`) in touched code.
+Preserve public rustdoc, OpenAPI descriptions, CLI help, and operator guidance. Keep them accurate when contracts change. Retain required `// SAFETY:` justifications for `unsafe`, lint reasons, and tool directives.
 
 Sources: [rust-analyzer Style — Order of Items](https://rust-analyzer.github.io/book/contributing/style.html), [Niko Matsakis on interprocedural conflicts](https://smallcultfollowing.com/babysteps/blog/2018/11/01/after-nll-interprocedural-conflicts/).

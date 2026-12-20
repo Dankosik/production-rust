@@ -30,7 +30,7 @@ Use these terms consistently across design, implementation, and review:
 
 ## Design Order Before Code
 
-1. **Native-First & Single Owner:** check `std`, platform/DB primitives, `Cargo.toml`, and existing workspace owners first (call the Skill tool with `"rust-dependencies"`). Converge consumers onto one owner per invariant.
+1. **Native-First & Single Owner.** Check `std`, platform/DB primitives, `Cargo.toml`, and existing workspace owners first (call the Skill tool with `"rust-dependencies"`). Converge consumers onto one owner per invariant. For unfamiliar or consequential designs, inspect how a mature implementation handles the same failure or ownership problem. Identify the constraint behind its choice before adopting it locally.
 2. **Narrow Seam & Positive Admission:** decide validity with one exhaustive positive allowlist at the boundary and pass the proven type inward so callers never coordinate hidden step order or resource lifetimes; verify at the narrowest honest seam (call the Skill tool with `"rust-testing"`).
 3. **Design It Twice on Irreversible Seams:** for database schemas, public/wire contracts, recovery protocols, or cross-module seams with real trade-offs, compare materially different interfaces on `leverage`, `locality`, and failure/cancellation resilience before implementing.
 4. **Zero Residue & Mechanical Ratchet:** split files only by independent reasons to change, delete superseded code in the same change, and promote recurring mechanical defects into Clippy lints (`lints/clippy.toml`, `lints/lints.toml`) or CI checks instead of prose rules.
