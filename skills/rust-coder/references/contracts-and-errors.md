@@ -7,13 +7,13 @@
 - **Edition 2024 RPIT precise captures (`use<...>`):** exclude unrelated input lifetimes when callers must release or reuse an input while keeping an opaque iterator or future.
 - **Call-time effects vs poll-time futures:** expose `fn -> impl Future<...> + Send + use<...>` when admission changes, deadline capture, barrier registration, or immediate wakeups must occur at call time rather than on first poll.
 - **Trait bounds and sealing:** place bounds on methods/impls rather than structs (unless required for associated types, `Drop`, or a closed domain). Seal closed protocols with a private `Sealed` supertrait, preferring a private enum inside the crate. Pin critical `Send + Sync` and ABI promises with const assertions. Mark evolving public errors and command enums `#[non_exhaustive]`.
-- **Distinct consuming names:** make side-effecting consumption unmistakable (for example `take_signal(&mut self)` instead of `reached(&mut self)`).
+- **Names reveal cost and effect.** Use `as_` for a cheap borrowed view, `to_` for conversion from a borrow and `into_` for consuming conversion. Prefer `name()` over `get_name()`. A query like `reached()` should leave the signal intact. Name consumption `take_signal(&mut self)`.
 
 ## Modular Errors and Redaction (Single Source of Truth)
 
 - **Separate caller remedies:** give each disjoint failure phase and caller action its own variant (or stable wire code). Group internal causes sharing one remedy; use an opaque error wrapper when callers only query predicates. Keep driver errors private inside the crate.
 - **Complete context, rendered once:** preserve both ends of a broken relation (e.g., entry ID and missing target) and carry outer context (file path, operation) alongside inner location (line, field). Let `Error::source()` own the underlying cause and omit it from outer `Display` so reporters walking the chain render each cause once. Use `#[error(transparent)]` only when adding zero context, and construct contextual variants explicitly instead of blanket `#[from]` conversions that hide which operation failed.
-- **Recoverable payloads:** return rejected owned payloads through `into_payload(self)` with a redacted `Debug` implementation that does not require `T: Debug`.
+- **Recoverable payloads.** Return the original input without copying. When callers match on the remedy, variants can carry the input directly. When callers recover it independently of the reason, an accessor such as `into_payload(self)` lets them do so in one place. Redact `Debug` without requiring `T: Debug`.
 - **Full-chain redaction:** exclude secrets, PII, and raw untrusted values from `Display`, `Debug`, panic hooks, and every inner `Error::source()` (including third-party parser errors).
 
 ## Examples

@@ -4,9 +4,51 @@ For deep-module vocabulary and build/CI script discipline, call the Skill tool w
 
 ## Module Structure and Responsibility
 
-- **Apply the `Deletion Test`:** keep a helper, wrapper, trait, or public export only when it serves a live consumer, enforces an invariant, or isolates a real dependency boundary. Prefer concrete types, closures, or standard traits over single-adapter traits. Reserve `Arc<Inner>` for genuine shared handles.
+- **Apply the `Deletion Test`.** Extract a common owner for related transitions, paired cleanup or a shared projection when callers would otherwise coordinate them. Prefer concrete types, closures or standard traits over single-adapter traits. Reserve `Arc<Inner>` for genuine shared handles.
 - **Public contract first:** place public types, error enums, and entry-point signatures before private mechanics so maintainers read the contract before implementation details.
-- **Clean crate root:** keep `lib.rs` an index of private modules with explicit named `pub use` re-exports (one canonical path per new export; keep existing published import paths stable).
+- **Crate layout.** A small cohesive crate can stay in `lib.rs`. When responsibilities change independently, use private modules and explicit named `pub use` re-exports. Give each new export one canonical path and preserve published import paths.
+
+## Which fields does the operation need?
+
+**Counterexample.** Borrowing the entire report for each write forces the caller to snapshot the labels before iteration.
+
+```rust
+struct Report {
+    labels: Vec<String>,
+    output: String,
+}
+
+impl Report {
+    fn append_labels(&mut self) {
+        for label in self.labels.clone() {
+            self.append_line(&label);
+        }
+    }
+
+    fn append_line(&mut self, label: &str) {
+        self.output.push_str(label);
+        self.output.push('\n');
+    }
+}
+```
+
+Borrow the two fields independently. If several callers share a formatting policy, extract a function taking `&mut String` and `&str`.
+
+```rust
+struct Report {
+    labels: Vec<String>,
+    output: String,
+}
+
+impl Report {
+    fn append_labels(&mut self) {
+        for label in &self.labels {
+            self.output.push_str(label);
+            self.output.push('\n');
+        }
+    }
+}
+```
 
 ## Comment Hygiene (Single Source of Truth)
 
