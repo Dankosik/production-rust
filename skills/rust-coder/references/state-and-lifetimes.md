@@ -5,7 +5,8 @@ For Tokio `select!`, channel permits, pinned timers, singleflight claims, and `s
 ## Visible Transitions and Sans-IO
 
 - **Show transition order at the coordinator:** put each state mutation next to the invariant it governs, keeping an operation's payload, quota/accounting charge, and retry state together. When two paths owe different cleanup after a failed handoff, keep that distinction visible instead of merging them behind a flag.
-- **Explicit side effects:** place required calls and writes outside predicates, `.and_then()` chains, and `Drop` — never publish success from `Drop`. Compute values before writing once when ordering permits; write earlier when a later failure must leave prior progress visible.
+- **Control flow.** Use iterator chains for direct transformations. Prefer an explicit loop when readers need to see which effects run, where work stops, or what survives an early return. A search may stop at the first match. A broadcast may still owe every recipient a call.
+- **Explicit effects.** Keep required calls and writes out of predicates, `.and_then()` chains, and lazy transformations. Write once when ordering permits. Record progress before a later fallible step when earlier effects must remain visible. Never publish success from `Drop`.
 - **Sans-IO core:** separate pure state transitions from clocks, RNG, and I/O by passing time/IDs/seeds as parameters when deterministic unit testing matters.
 
 ## Lock Hygiene (Single Source of Truth)

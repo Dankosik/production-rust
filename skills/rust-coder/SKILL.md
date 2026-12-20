@@ -27,7 +27,7 @@ Load only the references for decisions you face. Keep sound code intact when its
 | --- | --- |
 | Public types, untrusted input, limits, `serde`/DB decoding, or state enums | [Boundary types](references/representation.md) |
 | API names, signatures, traits, Edition 2024 `use<...>` captures, errors, or redaction | [Contracts and errors](references/contracts-and-errors.md) |
-| Ownership, shared state, locks, resource lifetimes, `Drop`/teardown, or visible effect order | [State and lifetimes](references/state-and-lifetimes.md) |
+| Ownership, shared state, locks, resource lifetimes, `Drop`/teardown, loops, iterator chains, or visible effect order | [State and lifetimes](references/state-and-lifetimes.md) |
 | Module layout, new helpers/traits/wrappers, crate exports, or comments | [Seams and responsibility](references/responsibility.md) |
 
 ## Specialist Skills
