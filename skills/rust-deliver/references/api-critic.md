@@ -7,7 +7,7 @@ Call the Skill tool with `"rust-coder"` (focusing on `references/representation.
 - **Caller traps & semantics:** trace direction, boundary inclusivity, replay, rollback, and call-time vs poll-time work (e.g., where call-time effects or independently releasable guards require `fn -> impl Future + Send + use<...>`).
 - **Type honesty:** flag swappable same-type inputs with a concrete swapped-call scenario, boolean modes, dual-purpose absence, unforgeability gaps on validated records/outputs, contradicting parallel `added`/`removed` collections, and unredacted `Debug` on sensitive values.
 - **Ergonomics & lifetimes:** check wire/domain alignment, borrowed lookups (`Borrow<str>`, `AsRef<str>`), whether callers can drop unrelated inputs while keeping borrowed/opaque results, and `Display`/value traits callers need.
-- **Error remedies:** check disjoint failure phases, both ends of broken relations, outer/inner context, single cause rendering (`source()`), `#[non_exhaustive]` on evolving public errors, and recoverable payloads (`into_payload`).
+- **Error remedies:** check disjoint failure phases, both ends of broken relations, outer/inner context, single cause rendering (`source()`), `#[non_exhaustive]` on evolving public errors, and whether callers can recover the rejected input intact.
 - **Surface restraint:** flag exports without external clients, broken existing published import paths (note downstream callers may live outside this checkout), speculative variants, or promises requiring new dependencies or panic workarounds.
 
 ## Output

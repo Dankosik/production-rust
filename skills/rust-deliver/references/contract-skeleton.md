@@ -13,7 +13,7 @@ Call the Skill tool with `"rust-coder"` and read its `references/representation.
 ## Skeleton Rules
 
 - Write public contract types, error enums, and signatures only — no runtime logic, algorithms, new tests, speculative types, or dependency changes (only a brand-new workspace crate needs a new manifest).
-- Keep `lib.rs` an index of private modules and explicit named re-exports. Preserve untouched files, existing bodies outside changed signatures, and existing tests.
+- Follow the crate layout in `rust-coder` (`references/responsibility.md`). Preserve untouched files, existing bodies outside changed signatures, and existing tests.
 - Use `todo!()` for every nontrivial new or changed body (including constructors, parsing, and validation). Only derives, error attributes, one-line `const` getters, `Display`, `Debug`, `Borrow`, `AsRef`, and `is_empty` may have real bodies here.
 - For opaque iterator stubs use `todo!(); #[allow(unreachable_code)] std::iter::empty()` locally (avoid crate-wide allowances); for futures use `async move { todo!() }`.
 

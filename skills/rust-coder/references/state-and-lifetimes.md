@@ -20,4 +20,27 @@ For Tokio `select!`, channel permits, pinned timers, singleflight claims, and `s
 - **Explicit teardown semantics:** specify whether `Drop` seals admission, aborts active work, or requires explicit async close (offer explicit async close whenever teardown can fail or suspend). Use `std::mem::DropGuard` (or a small RAII guard) when normal completion and abandonment differ.
 - **Sharing and monomorphization:** borrow disjoint fields directly (split borrows) under `&mut self` or one lock; use `Arc<str>` or compact handles for validated IDs shared across snapshots/tasks; outline `impl AsRef<Path>` boundaries to a concrete `&Path` inner function when generic fan-out inflates binary size.
 
+## Which values survive the fallible call?
+
+**Counterexample.** Both versions record a name only after parsing succeeds. Here the write hides inside a conversion and copies the last use of `name`.
+
+```rust
+fn record(name: String, raw: &str, accepted: &mut Vec<String>) -> Option<u32> {
+    raw.parse().ok().map(|value| {
+        accepted.push(name.clone());
+        value
+    })
+}
+```
+
+The early return makes the unchanged failure state visible. Move the name into its sole remaining owner. If the caller still needs the name on failure, change the ownership contract to return it or borrow it and copy only on success.
+
+```rust
+fn record(name: String, raw: &str, accepted: &mut Vec<String>) -> Option<u32> {
+    let value = raw.parse().ok()?;
+    accepted.push(name);
+    Some(value)
+}
+```
+
 Sources: [Rust Edition 2024 `if let` Temporary Scope](https://doc.rust-lang.org/edition-guide/rust-2024/temporary-if-let-scope.html), [Mara Bos, *Rust Atomics and Locks* (Ch. 1)](https://marabos.nl/atomics/), [Thomas Eizinger, *sans-IO in Rust*](https://www.firezone.dev/blog/sans-io).

@@ -21,7 +21,7 @@ Use these terms consistently across design, implementation, and review:
 - **Seam:** where a module's interface lives and where tests observe it. Extend the highest existing seam until a new one earns its place via the `Deletion Test`, an independent reason to change, or a dependency boundary.
 - **Adapter:** a concrete implementation sitting at a seam (a role, not a size). One production adapter earns a seam on a real dependency boundary (third-party parser, database, external transport); add traits for dependency walls or multiple adapters, never solely for a test mock.
 - **Leverage & Locality:** depth is caller capability per unit of interface complexity (`leverage`) and concentration of edits under one owner (`locality`), not a line-count ratio.
-- **Deletion Test:** imagine removing a module, type, trait, config key, or wrapper. Keep it only when removal scatters invariant checks across callers or breaks a dependency boundary. Every new public item or mechanism needs a live consumer, enforced invariant, or dependency wall.
+- **Deletion Test:** remove the abstraction mentally. What must each caller now know, validate, sequence or recover? Starting at a failure, can a maintainer decide whether to retry without reconstructing the internals? Keep the abstraction when it owns a real decision, protects an invariant or isolates a dependency. Every new public item needs a consumer or a contract it enforces.
 
 ## Utility Scripts and Verification
 
