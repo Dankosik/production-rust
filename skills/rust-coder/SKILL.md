@@ -13,7 +13,7 @@ Write Edition 2024 Rust that a maintainer can read forward. After a call they sh
 ## Engineering Judgment
 
 - Start with a real caller's ordinary operation and recovery path. Choose the simplest representation that makes both clear.
-- Keep behavior with the data whose meaning it defines. Give each invariant one owner. Share implementation when the same contract requires the paths to change together.
+- Keep behavior with the data whose meaning it defines. Give each invariant one owner, and search sibling modules and workspace crates before writing a new validator, client, or harness. Share implementation when the same contract requires the paths to change together.
 - Borrow for inspection and move on last use. Clone when independent owners still need the value. Preserve a settled API if changing it would save only a cheap clone.
 - Judge a simplification by what becomes easier to verify, such as which writes precede a fallible call. Leave sound code alone when the remaining difference is stylistic.
 
@@ -25,7 +25,7 @@ Load only the references for decisions you face. Keep sound code intact when its
 
 | When your change touches... | Read |
 | --- | --- |
-| Public types, untrusted input, limits, `serde`/DB decoding, or state enums | [Boundary types](references/representation.md) |
+| Public types, option structs, mode enums, untrusted input, limits, `serde`/DB decoding, or state enums | [Boundary types](references/representation.md) |
 | API names, signatures, traits, Edition 2024 `use<...>` captures, errors, or redaction | [Contracts and errors](references/contracts-and-errors.md) |
 | Ownership, shared state, locks, resource lifetimes, `Drop`/teardown, loops, iterator chains, or visible effect order | [State and lifetimes](references/state-and-lifetimes.md) |
 | Module layout, new helpers/traits/wrappers, crate exports, or comments | [Seams and responsibility](references/responsibility.md) |
@@ -57,4 +57,4 @@ When the repository uses strict Clippy (`lints/lints.toml` + `lints/clippy.toml`
 
 - Every touched boundary satisfies its matching reference above and any invoked specialist skill.
 - Before handing back, verify modified crates with `cargo fmt --check`, strict `cargo clippy` (pedantic and no-panic lints where configured), and non-zero executed tests covering each changed contract branch.
-- After substantive changes pass, reread from a real call site as the next maintainer. Could they mistake acceptance for completion, miss a partial write, or need to update the same rule twice? Remove machinery that carries no decision. Preserve observable behavior and recheck affected tests, formatting and lints after edits.
+- After substantive changes pass, reread from a real call site as the next maintainer. Could they mistake acceptance for completion, miss a partial write, or need to update the same rule twice? Remove machinery that carries no decision, preserve observable behavior, and recheck affected tests, formatting, and lints after edits. Self-review catches local clarity issues but misses own blind spots—call the Skill tool with `"rust-review"` in a fresh read-only context when modifying trust, concurrency, persistence, or irreversible public contracts.

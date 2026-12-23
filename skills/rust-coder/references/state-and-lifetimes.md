@@ -18,7 +18,8 @@ For Tokio `select!`, channel permits, pinned timers, singleflight claims, and `s
 ## Ownership, Permits, and Teardown
 
 - **Arm release guards before scheduling:** move capacity permits or `DropGuard` into the task/future before scheduling so cancellation before the first poll still releases capacity. Keep `take`/`replace` replacements valid on every exit path.
-- **Explicit teardown semantics:** specify whether `Drop` seals admission, aborts active work, or requires explicit async close (offer explicit async close whenever teardown can fail or suspend). Use `std::mem::DropGuard` (or a small RAII guard) when normal completion and abandonment differ.
+- **Explicit teardown and drop order:** specify whether `Drop` seals admission, aborts active work, or requires explicit async close (offer explicit async close whenever teardown can fail or suspend). Use `std::mem::DropGuard` (or a small RAII guard) when normal completion and abandonment differ. Remember struct fields drop in declaration order (unlike local variables, which drop LIFO)—declare consumers, guards, and observers before the pool or resource they depend on.
+- **Initialize fallible clients explicitly:** pass initialized clients through constructors or state (or use `tokio::sync::OnceCell::get_or_try_init` when lazy async init is required) instead of caching `Result` inside a `static` `OnceLock` or `LazyLock` where one transient startup failure sticks for the process lifetime.
 - **Sharing and monomorphization:** borrow disjoint fields directly (split borrows) under `&mut self` or one lock; use `Arc<str>` or compact handles for validated IDs shared across snapshots/tasks; outline `impl AsRef<Path>` boundaries to a concrete `&Path` inner function when generic fan-out inflates binary size.
 
 ## Which values survive the fallible call?
