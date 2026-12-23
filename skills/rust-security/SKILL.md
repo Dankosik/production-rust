@@ -22,8 +22,8 @@ Enforce crate-level API bans (`rustls::*::dangerous`, `jsonwebtoken::dangerous::
   - connect directly to the validated IP (preventing DNS rebinding) and re-validate every redirect hop.
 - **Filesystem and subprocesses:** on untrusted workspaces, archives, or user paths, reject `..`, absolute paths, symlinks, hardlinks, and device nodes. In mutable trees, enforce containment at open time (`O_NOFOLLOW` / `openat` / `cap-std`) instead of racy [canonical path checks (TOCTOU)](https://doc.rust-lang.org/std/fs/index.html#time-of-check-to-time-of-use-toctou). Launch subprocesses strictly via `Command::new` + `.arg` (never shell strings), separating caller-controlled values from flags (`--` where supported).
 - **Amplification and decompression:** bound input bytes, nesting depth, decompressed output size, decompression window logs, worker count, and post-cancel work before spending resources. Stream decompression with explicit byte caps (use `flate2::read::MultiGzDecoder` for gzip so multi-member streams are not silently truncated).
-- **Redaction:** implement custom redacted `Debug` on types holding secrets or PII (never `#[derive(Debug)]`). Audit the full `Display` and `Error::source()` chain to logs, HTTP responses, and panic hooks so inner parser errors never leak raw untrusted values or credentials.
+- **Redaction:** implement custom redacted `Debug` on types holding secrets or PII (never `#[derive(Debug)]`). Audit the full `Display` and `Error::source()` chain to logs, HTTP responses, and panic hooks so inner parser errors never leak raw untrusted values or credentials, and verify required allowlisted diagnostic fields are still emitted.
 
 ## Done When
 
-- Every touched trust boundary has a negative test with verified non-zero test counts (and `cargo test --doc` for `compile_fail` boundaries); remember that Clippy bans alone do not prove data safety.
+- Every touched trust boundary has negative tests (and positive diagnostic-field assertions where redaction applies) with verified non-zero test counts (and `cargo test --doc` for `compile_fail` boundaries); remember that Clippy bans alone do not prove data safety.
